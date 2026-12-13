@@ -96,9 +96,9 @@ Setiap `isi` adalah daftar blok, dan setiap blok berisi tepat satu kunci:
 | `poin` | Daftar kalimat. |
 | `catatan` | Kotak abu-abu, misalnya untuk "**Asal angka:** ...". |
 | `tabel` | `kolom` dan `baris`. Sel boleh teks, angka, atau `null`. Kolom yang isinya angka rata kanan. |
-| `grafik` | Grafik `batang` atau `garis` dengan `judul`, `keterangan` (asal angka), `satuan`, `label`, dan `seri`. |
+| `grafik` | Grafik `batang` atau `garis` dengan `judul`, `keterangan` (asal angka), `satuan` (paling banyak 12 huruf), `label`, dan `seri`. |
 | `alur` | Diagram alur 2 sampai 5 komponen dengan `langkah` dan `panah`. `tanda` pada langkah boleh `gagal` atau `berubah`. |
-| `gambar` | File gambar yang ditanam di halaman, dengan `alt` yang wajib dan `keterangan`. |
+| `gambar` | File gambar yang ditanam di halaman, dengan `alt` yang wajib dan `keterangan`. Path-nya relatif terhadap `report.json` dan harus berada di dalam folder itu. |
 
 Contoh blok `grafik` dengan versi yang sedang dipakai sebagai pembanding:
 
@@ -157,6 +157,7 @@ print(buat_laporan(isi_json, "uji-cache", pdf=True))
 |---|---|---|
 | `GAGAL Edge atau Chrome tidak ditemukan` | Browser tidak terpasang di lokasi yang biasa. | Setel `CHROME_PATH` ke file browser-nya, atau buka `report.html` lalu cetak ke PDF dari browser. |
 | `GAGAL ... gambar.file: ... tidak ditemukan` | Path gambar dibaca relatif terhadap `report.json`. | Tulis path dari folder `report.json`, misalnya `gambar/layar.png`. |
+| `GAGAL ... gambar.file: tulis path di dalam folder report.json` | Path gambar absolut, atau keluar dari folder laporan lewat `..`. Isi `report.json` bisa ditulis oleh model, jadi file di luar folder laporan tidak pernah dibaca. | Salin gambarnya ke folder laporan, misalnya ke `gambar/`, lalu tulis path relatifnya. |
 | `GAGAL ... paling banyak 3 seri berwarna` | Grafik berisi terlalu banyak seri. | Pecah menjadi dua grafik, atau gabungkan seri kecil menjadi "Lainnya". |
 | `GAGAL ... tulis 2 sampai 5 komponen` | Diagram alur terlalu besar untuk satu baris kotak. | Gambar diagramnya sendiri sebagai SVG, lalu pakai blok `gambar`. |
 | Halaman tampil gelap | Perangkat pembaca memakai mode gelap. | Ini disengaja. PDF selalu memakai mode terang. |

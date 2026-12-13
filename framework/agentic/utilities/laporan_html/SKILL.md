@@ -72,7 +72,7 @@ Setiap blok di `isi` berisi tepat satu kunci:
 | `tabel` | `{"tabel": {"kolom": ["A", "B"], "baris": [["teks", 12.5], ["teks", null]]}}`. Kolom yang isinya angka otomatis rata kanan. |
 | `grafik` | `{"grafik": {"jenis": "batang" atau "garis", "judul": "...", "keterangan": "asal angka", "satuan": "ms", "judul_label": "Pengaturan", "label": ["A", "B"], "seri": [{"nama": "p95", "nilai": [820, 95]}]}}`. Tandai versi yang sedang dipakai dengan `"pembanding": true` supaya abu-abu. |
 | `alur` | `{"alur": {"judul": "...", "langkah": [{"nama": "API", "isi": "menyusun daftar", "tanda": "berubah"}], "panah": ["cek cache"]}}`. `tanda` boleh `gagal` atau `berubah`. |
-| `gambar` | `{"gambar": {"file": "gambar/layar.png", "alt": "isi gambar dalam satu kalimat", "keterangan": "..."}}`. Path relatif terhadap `report.json`. |
+| `gambar` | `{"gambar": {"file": "gambar/layar.png", "alt": "isi gambar dalam satu kalimat", "keterangan": "..."}}`. Path relatif terhadap `report.json` dan harus berada di dalam foldernya. |
 
 ## Batas yang diperiksa
 
@@ -82,13 +82,14 @@ Setiap blok di `isi` berisi tepat satu kunci:
 | Panjang kalimat di jawaban, paragraf, poin, catatan | 30 kata | peringatan |
 | Em dash atau en dash di teks mana pun | tidak boleh | peringatan |
 | Seri grafik | 3 seri berwarna ditambah 1 pembanding | GAGAL |
+| `satuan` grafik | teks, paling banyak 12 huruf | GAGAL |
 | Jumlah nilai per seri | sama dengan jumlah label | GAGAL |
 | Batang per grafik | 12 | peringatan |
 | Label batang | 32 huruf | peringatan |
 | Grafik garis | minimal 2 label | GAGAL |
 | Komponen alur | 2 sampai 5 | GAGAL |
 | Nama, isi, dan teks panah alur | 20, 44, dan 14 huruf | GAGAL |
-| Gambar | png, jpg, gif, webp, atau svg; ada `alt` | GAGAL; di atas 5 MB peringatan |
+| Gambar | png, jpg, gif, webp, atau svg; ada `alt`; di dalam folder `report.json` | GAGAL; di atas 5 MB peringatan |
 | `istilah` kosong | | peringatan |
 | `keterangan` grafik kosong | | peringatan |
 

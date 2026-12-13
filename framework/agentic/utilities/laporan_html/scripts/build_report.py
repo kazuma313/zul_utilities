@@ -32,12 +32,13 @@ import subprocess
 import sys
 import tempfile
 from html import escape
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 BLOCK_KINDS = ("paragraf", "poin", "tabel", "grafik", "alur", "gambar", "catatan")
 CHART_KINDS = ("batang", "garis")
 COLORED_SERIES = 3
 BAR_LABEL_CHARS = 32
+UNIT_CHARS = 12
 BAR_COUNT = 12
 FLOW_STEPS = (2, 5)
 FLOW_NAME_CHARS = 20
@@ -312,6 +313,12 @@ def _check_chart(chart, where: str, errors, warnings) -> None:
         warnings.append(
             f"{where}.keterangan: sebutkan asal angkanya (file, data, atau alat ukur)."
         )
+    unit = chart.get("satuan", "")
+    if unit is not None and (not isinstance(unit, str) or len(unit) > UNIT_CHARS):
+        errors.append(
+            f"{where}.satuan: tulis satuan pendek, paling banyak {UNIT_CHARS} huruf, "
+            "misalnya ms atau %."
+        )
     labels = chart.get("label")
     least = 2 if chart["jenis"] == "garis" else 1
     if (
@@ -405,8 +412,14 @@ def _check_image(image, where: str, folder: Path, errors, warnings) -> None:
     if not isinstance(image, dict) or not _filled(image.get("file")):
         errors.append(f"{where}.file: tulis path gambar, relatif terhadap report.json.")
         return
-    path = folder / image["file"]
-    if path.suffix.lower() not in IMAGE_TYPES:
+    path = _image_path(folder, image["file"])
+    if path is None:
+        errors.append(
+            f"{where}.file: tulis path di dalam folder report.json, misalnya "
+            "gambar/layar.png. Path absolut dan path yang keluar dari folder itu "
+            "tidak dibaca."
+        )
+    elif path.suffix.lower() not in IMAGE_TYPES:
         errors.append(f"{where}.file: pakai {', '.join(IMAGE_TYPES)}.")
     elif not path.is_file():
         errors.append(f"{where}.file: {path} tidak ditemukan.")
@@ -612,6 +625,19 @@ def _number(value: float) -> str:
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
 
+def _image_path(folder: Path, name: str) -> Path | None:
+    """Path gambar di dalam folder laporan, atau None jika path itu keluar darinya.
+
+    Isi report.json bisa ditulis oleh model, jadi path absolut, drive, UNC,
+    dan `..` atau symlink yang keluar dari folder tidak pernah dibaca.
+    """
+    if PureWindowsPath(name).anchor or PurePosixPath(name).is_absolute():
+        return None
+    base = folder.resolve()
+    path = (base / name).resolve()
+    return path if path.is_relative_to(base) else None
+
+
 def _with_unit(value: float, unit: str) -> str:
     text = _number(value)
     if not unit:
@@ -736,7 +762,7 @@ def _chart(chart: dict) -> str:
     rows = "".join(
         f"<tr><td>{escape(label)}</td>"
         + "".join(
-            f'<td class="n">{"" if item["nilai"][i] is None else _with_unit(item["nilai"][i], unit)}</td>'
+            f'<td class="n">{"" if item["nilai"][i] is None else escape(_with_unit(item["nilai"][i], unit))}</td>'
             for item in chart["seri"]
         )
         + "</tr>"
@@ -813,7 +839,7 @@ def _bar_chart(chart: dict, classes: list[str]) -> str:
                 body += (
                     f'<text class="val" x="{end + shift:.1f}" y="{y + bar / 2:.1f}" '
                     f'text-anchor="{anchor}" dominant-baseline="middle">'
-                    f"{_with_unit(value, unit)}</text>"
+                    f"{escape(_with_unit(value, unit))}</text>"
                 )
             parts.append(_hit(_tip(item["nama"], label, value, unit, single), body))
     parts.append("</svg>")
@@ -1017,7 +1043,7 @@ def _flow(flow: dict, number: int) -> str:
 
 
 def _image(image: dict, folder: Path) -> str:
-    path = folder / image["file"]
+    path = _image_path(folder, image["file"])
     data = base64.b64encode(path.read_bytes()).decode("ascii")
     source = f"data:{IMAGE_TYPES[path.suffix.lower()]};base64,{data}"
     caption = ""
@@ -1076,7 +1102,6 @@ def print_pdf(page: Path, target: Path) -> Path:
             browser,
             "--headless=new",
             "--disable-gpu",
-            "--no-sandbox",
             f"--user-data-dir={profile}",
             "--no-pdf-header-footer",
             f"--print-to-pdf={target}",

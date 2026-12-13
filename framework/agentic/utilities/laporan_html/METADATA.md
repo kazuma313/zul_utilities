@@ -33,5 +33,7 @@ limits:
   bars_per_chart: 12 (warning)
   flow_steps: 2 to 5
   image_size: 5 MB (warning)
+  image_path: inside the folder of report.json; absolute paths and paths that leave it are refused
+  unit: text of at most 12 characters, escaped in the page
 verified: 2026-12-13 - contoh/report.json built to report.html and report.pdf with Microsoft Edge headless on Windows 11; light and dark rendering checked by screenshot; chart colors checked for protan, deutan and tritan separation (Machado 2009) and 3:1 contrast on both surfaces; tests/ cover the checks, the page order, escaping, charts, flows, images, the wrapper and the exit codes without a browser or model
 ---

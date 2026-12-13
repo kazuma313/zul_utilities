@@ -282,6 +282,28 @@ def test_series_must_have_one_number_per_label():
     ]
 
 
+def test_a_unit_with_markup_is_shown_as_text():
+    report = with_block(chart(satuan="<b>ms"))
+    assert problems(report) == ([], [])
+
+    page = br.render_report(report, SKILL)
+
+    assert "<b>ms" not in page
+    assert ">820 &lt;b&gt;ms</text>" in page
+    assert '<td class="n">95 &lt;b&gt;ms</td>' in page
+
+
+def test_a_unit_must_be_short_text():
+    errors, _ = problems(with_block(chart(satuan="<script>alert(1)</script>")))
+    assert errors == [
+        "bagian[0].isi[0].grafik.satuan: tulis satuan pendek, paling banyak 12 huruf, "
+        "misalnya ms atau %."
+    ]
+
+    errors, _ = problems(with_block(chart(satuan=5)))
+    assert errors[0].startswith("bagian[0].isi[0].grafik.satuan:")
+
+
 def test_a_gap_in_a_line_starts_a_new_segment():
     series = [{"nama": "p95", "nilai": [1, None, 3, 4]}]
     page = br.render_report(
@@ -362,6 +384,35 @@ def test_an_image_is_embedded_and_needs_alt_text(tmp_path):
     assert "tidak ditemukan" in errors[0]
 
 
+def test_an_image_outside_the_report_folder_is_never_read(tmp_path):
+    folder = tmp_path / "laporan"
+    (folder / "gambar").mkdir(parents=True)
+    (tmp_path / "rahasia.png").write_bytes(PIXEL)
+    (folder / "gambar" / "titik.png").write_bytes(PIXEL)
+
+    outside = [
+        "../rahasia.png",
+        "gambar/../../rahasia.png",
+        str(tmp_path / "rahasia.png"),
+        "C:/rahasia.png",
+        "\\\\server\\share\\rahasia.png",
+        "/rahasia.png",
+    ]
+    for name in outside:
+        report = with_block({"gambar": {"file": name, "alt": "Satu titik"}})
+        errors, _ = problems(report, folder)
+        assert errors[0].startswith(
+            "bagian[0].isi[0].gambar.file: tulis path di dalam"
+        ), name
+        with pytest.raises(br.ReportError):
+            br.render_report(report, folder)
+
+    inside = with_block(
+        {"gambar": {"file": "gambar/../gambar/titik.png", "alt": "Satu titik"}}
+    )
+    assert problems(inside, folder) == ([], [])
+
+
 # ---------------------------------------------------------------------------
 # Files, PDF, and command line
 # ---------------------------------------------------------------------------
@@ -423,6 +474,7 @@ def test_the_pdf_is_printed_headless_with_its_own_profile(tmp_path, monkeypatch)
     assert br.print_pdf(page, tmp_path / "report.pdf") == tmp_path / "report.pdf"
     assert calls[0][0] == "browser.exe"
     assert "--headless=new" in calls[0]
+    assert "--no-sandbox" not in calls[0]
     assert any(a.startswith("--user-data-dir=") for a in calls[0])
     assert calls[0][-1] == page.resolve().as_uri()
 
