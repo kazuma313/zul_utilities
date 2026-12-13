@@ -177,6 +177,7 @@ nav:
           - Mengambil snapshot harga crypto: panduan/mengambil-snapshot-crypto.md
           - Membuat candlestick chart crypto: panduan/membuat-chart-crypto.md
           - Mengambil harga pasar: panduan/mengambil-harga-pasar.md
+          - Membuat laporan HTML: panduan/membuat-laporan-html.md
           - Mengevaluasi retrieval dan RAG: panduan/mengevaluasi-retrieval.md
       - Skill:
           - Membuat mind map: panduan/membuat-mindmap.md

@@ -1,0 +1,21 @@
+{
+  "judul": "",
+  "tentang": "",
+  "tanggal": "",
+  "untuk": "",
+  "detail_untuk": "tim teknis",
+  "jawaban": {
+    "utama": "",
+    "poin": ["", ""]
+  },
+  "bagian": [
+    {
+      "judul": "",
+      "isi": [{"paragraf": ""}]
+    }
+  ],
+  "detail": [],
+  "lampiran": [],
+  "istilah": [{"istilah": "", "arti": ""}],
+  "referensi": [{"teks": "", "lokasi": ""}]
+}

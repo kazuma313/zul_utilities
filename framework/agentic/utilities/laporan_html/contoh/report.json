@@ -1,0 +1,152 @@
+{
+  "judul": "Cache Redis 5 menit paling cocok untuk halaman katalog",
+  "tentang": "Uji beban halaman katalog sebuah toko online (contoh fiktif)",
+  "tanggal": "2026-12-13",
+  "untuk": "pemilik produk",
+  "detail_untuk": "tim backend",
+  "jawaban": {
+    "utama": "Pakai cache Redis 5 menit untuk halaman katalog.",
+    "poin": [
+      "Waktu respons p95 turun dari **820 ms** ke **95 ms** pada 200 pengguna bersamaan.",
+      "Harganya: harga yang baru diubah bisa terlihat lama sampai 5 menit, kecuali cache produk itu dihapus saat harganya disimpan.",
+      "Redis 30 menit hanya 7 ms lebih cepat, tetapi data lamanya bisa bertahan 30 menit.",
+      "Status: baru diuji di staging. Production menunggu persetujuan di bagian 3."
+    ]
+  },
+  "bagian": [
+    {
+      "judul": "Empat pengaturan dalam satu tabel",
+      "isi": [
+        {
+          "paragraf": "Saya mengukur empat pengaturan dengan beban yang sama. Pengaturan pertama adalah yang berjalan di production sekarang."
+        },
+        {
+          "tabel": {
+            "kolom": ["Pengaturan", "p95 (ms)", "Rata-rata (ms)", "Data lama paling lama", "Memori tambahan"],
+            "baris": [
+              ["Tanpa cache (sekarang)", 820, 410, "tidak ada", "0 MB"],
+              ["Cache memori aplikasi 1 menit", 240, 130, "1 menit", "180 MB per server"],
+              ["**Redis 5 menit**", 95, 48, "5 menit", "60 MB di Redis"],
+              ["Redis 30 menit", 88, 45, "30 menit", "60 MB di Redis"]
+            ]
+          }
+        },
+        {
+          "catatan": "**Asal angka:** load test 10 menit per pengaturan dengan 200 pengguna bersamaan di staging, file `data/load_test.csv`."
+        }
+      ]
+    },
+    {
+      "judul": "Waktu respons per pengaturan",
+      "isi": [
+        {
+          "grafik": {
+            "jenis": "batang",
+            "judul": "Waktu respons p95, 200 pengguna bersamaan",
+            "keterangan": "Makin pendek makin baik. Sumber: data/load_test.csv.",
+            "satuan": "ms",
+            "judul_label": "Pengaturan",
+            "label": ["Tanpa cache (sekarang)", "Cache memori 1 menit", "Redis 5 menit", "Redis 30 menit"],
+            "seri": [{"nama": "p95", "nilai": [820, 240, 95, 88]}]
+          }
+        }
+      ]
+    },
+    {
+      "judul": "Yang perlu diputuskan",
+      "isi": [
+        {
+          "poin": [
+            "Setuju memasang cache Redis 5 menit di production.",
+            "Setuju menghapus cache satu produk setiap harganya diubah. Ini butuh perubahan kecil di halaman admin."
+          ]
+        }
+      ]
+    }
+  ],
+  "detail": [
+    {
+      "judul": "Alur permintaan setelah perubahan",
+      "isi": [
+        {
+          "alur": {
+            "judul": "Permintaan halaman katalog",
+            "keterangan": "Database hanya dibaca saat cache kosong atau sudah habis masa berlakunya.",
+            "langkah": [
+              {"nama": "Browser", "isi": "membuka halaman katalog"},
+              {"nama": "API katalog", "isi": "menyusun daftar produk"},
+              {"nama": "Redis", "isi": "menyimpan hasil selama 5 menit", "tanda": "berubah"},
+              {"nama": "Database", "isi": "dibaca saat cache kosong"}
+            ],
+            "panah": ["minta halaman", "cek cache", "jika kosong"]
+          }
+        },
+        {
+          "paragraf": "Hanya API katalog yang berubah. Kodenya membaca Redis dulu, lalu menulis hasil database ke Redis dengan TTL 300 detik."
+        }
+      ]
+    },
+    {
+      "judul": "Saat pengguna bertambah",
+      "isi": [
+        {
+          "grafik": {
+            "jenis": "garis",
+            "judul": "Waktu respons p95 menurut jumlah pengguna bersamaan",
+            "keterangan": "Setiap titik adalah load test 10 menit. Sumber: data/load_test.csv.",
+            "satuan": "ms",
+            "judul_label": "Pengguna bersamaan",
+            "label": ["50", "100", "200", "400", "800"],
+            "seri": [
+              {"nama": "Tanpa cache (sekarang)", "pembanding": true, "nilai": [310, 420, 820, 1650, 3900]},
+              {"nama": "Cache memori 1 menit", "nilai": [120, 150, 240, 520, 1400]},
+              {"nama": "Redis 5 menit", "nilai": [70, 78, 95, 130, 260]}
+            ]
+          }
+        },
+        {
+          "paragraf": "Pada 800 pengguna, Redis 5 menit masih di bawah 300 ms. Tanpa cache, waktu respons naik hampir 4 detik."
+        }
+      ]
+    },
+    {
+      "judul": "Masalah yang ditemukan",
+      "isi": [
+        {
+          "tabel": {
+            "kolom": ["Masalah", "Yang terjadi", "Dampak", "Solusi"],
+            "baris": [
+              ["Harga lama", "Harga baru muncul setelah cache habis, paling lama 5 menit.", "Pembeli bisa melihat harga lama sebentar.", "Hapus cache produk itu setiap harganya disimpan."],
+              ["Cache dingin setelah deploy", "Permintaan pertama setelah deploy membaca database.", "p95 naik ke 600 ms selama sekitar 1 menit.", "Isi cache 100 produk terlaris saat deploy."]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "lampiran": [
+    {
+      "judul": "Cara mengulang pengukuran",
+      "isi": [
+        {
+          "poin": [
+            "Jalankan `k6 run load_test.js` sekali untuk setiap pengaturan.",
+            "Simpan ringkasannya ke `data/load_test.csv`, lalu bangun ulang laporan ini."
+          ]
+        }
+      ]
+    }
+  ],
+  "istilah": [
+    {"istilah": "Cache", "arti": "Salinan hasil yang disimpan sementara, supaya permintaan berikutnya tidak perlu membaca database."},
+    {"istilah": "TTL", "arti": "Masa berlaku isi cache. Setelah lewat, isinya dibuang dan dibaca ulang dari database."},
+    {"istilah": "p95", "arti": "95 dari 100 permintaan selesai dalam waktu ini atau lebih cepat."},
+    {"istilah": "Load test", "arti": "Uji dengan banyak pengguna buatan yang membuka halaman bersamaan."},
+    {"istilah": "Cache dingin", "arti": "Cache yang masih kosong, misalnya tepat setelah deploy."}
+  ],
+  "referensi": [
+    {"teks": "Hasil load test per pengaturan", "lokasi": "data/load_test.csv"},
+    {"teks": "Skrip load test", "lokasi": "load_test.js"},
+    {"teks": "Perintah EXPIRE di dokumentasi Redis", "lokasi": "https://redis.io/docs/latest/commands/expire/"}
+  ]
+}

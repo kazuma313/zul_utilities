@@ -16,7 +16,7 @@ Cara pakai:
     from zul.assistant.server import build_server
     server = build_server()
 
-Isinya: 13 tool baca-saja (lihat TOOLS), 5 resource Markdown, dan 5 prompt.
+Isinya: 13 tool baca-saja (lihat TOOLS), 5 resource Markdown, dan 6 prompt.
 Permintaan yang tidak bisa dijawab (knowledge.RequestError) sampai ke client
 sebagai jawaban galat, bukan sebagai hasil biasa: tool menjawab `isError`,
 dan resource yang tidak ada menjawab galat -32602.
@@ -47,7 +47,9 @@ Untuk merapikan proyek menjadi induk backend, frontend, mobile, dan assets:
 prompt rapikan_arsitektur, atau layout_rules lalu check_layout. Tool ini hanya
 menyusun rencana; pindahkan file setelah pemilik proyek setuju.
 Untuk memasang Zul: prompt pasang_zul. Tanyakan dulu apa yang pengguna
-butuhkan, lalu pasang hanya extra untuk jawabannya."""
+butuhkan, lalu pasang hanya extra untuk jawabannya.
+Untuk menulis laporan atau report hasil kerja: prompt buat_laporan. Hasilnya
+satu file report.html dengan jawaban di atas dan detail di bawah."""
 
 TOOLS = [
     knowledge.list_modules,
@@ -111,6 +113,7 @@ PROMPTS = [
     prompts.evaluasi_retrieval,
     prompts.rapikan_arsitektur,
     prompts.pasang_zul,
+    prompts.buat_laporan,
 ]
 
 

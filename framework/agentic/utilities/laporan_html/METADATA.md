@@ -1,0 +1,37 @@
+---
+name: laporan-html
+description: Technical report as one report.html file (and report.pdf on request) in a fixed order - a title that states the answer, an answer box for decision makers, numbered sections, details for the technical team, then an appendix with the glossary first and the references last. Bar and line charts with a table view, flow diagrams, tables and images are embedded in the one file, with colors checked for colorblind readers and a light and dark mode. Use whenever the user asks for a report ("report", "laporan") on a test, an A/B test, a benchmark, a model or setting comparison, an incident or a work summary, even when they only say "buat report" or "jadikan HTML". The model only fills report.json; a script checks it with plain-language repair messages and builds the page. Standard library only; PDF needs Edge or Chrome.
+version: 1.0.0
+license: MIT
+requires:
+  python: ">=3.9"
+  pip: []                      # standard library only
+  optional:
+    - Microsoft Edge, Google Chrome or Chromium (report.pdf only)
+    - langchain-core (only for the tools periksa_laporan_tool and buat_laporan_tool)
+  model: none                  # no language model in the script; the agent fills report.json
+entry: laporan_html_skill.py
+functions:
+  - periksa_laporan(isi_json, folder) -> str (PERINGATAN and GAGAL lines, then LOLOS or BELUM LOLOS)
+  - buat_laporan(isi_json, folder_keluar, pdf) -> str (report.json, report.html and report.pdf under LAPORAN_OUTPUT_DIR, or the problems)
+tools:
+  - periksa_laporan_tool (laporan_html_skill.py; None without langchain-core)
+  - buat_laporan_tool (laporan_html_skill.py; None without langchain-core)
+scripts:
+  - scripts/build_report.py (report.json -> report.html, --pdf for report.pdf, --periksa to check only; also importable: load_report, check_report, render_report, write_report, print_pdf)
+assets: [contoh/kosong.json, contoh/report.json]
+env:
+  CHROME_PATH: path to the browser executable used for the PDF
+  LAPORAN_OUTPUT_DIR: output folder for buat_laporan (default ./hasil)
+inputs:
+  - report.json (shape of contoh/kosong.json; blocks paragraf, poin, catatan, tabel, grafik, alur, gambar)
+outputs: [html, pdf]
+limits:
+  answer_points: 2 to 5 (warning)
+  sentence_words: 30 (warning)
+  chart_series: 3 colored plus 1 grey baseline
+  bars_per_chart: 12 (warning)
+  flow_steps: 2 to 5
+  image_size: 5 MB (warning)
+verified: 2026-12-13 - contoh/report.json built to report.html and report.pdf with Microsoft Edge headless on Windows 11; light and dark rendering checked by screenshot; chart colors checked for protan, deutan and tritan separation (Machado 2009) and 3:1 contrast on both surfaces; tests/ cover the checks, the page order, escaping, charts, flows, images, the wrapper and the exit codes without a browser or model
+---

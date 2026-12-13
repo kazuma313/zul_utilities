@@ -29,10 +29,10 @@ zul mcp check
 Perintah itu menyalakan server di proses yang sama, membaca semua isinya, dan mencoba satu pencarian. Keluarannya seperti ini:
 
 ```text
-MCP server zul siap: 13 tool, 5 resource, 5 prompt.
+MCP server zul siap: 13 tool, 5 resource, 6 prompt.
 Tool: list_modules, module_guide, read_source, list_docs, read_doc, search_docs, find_examples, list_projects, read_project, conventions, check_code, layout_rules, check_layout
 Resource: zul://conventions, zul://modules, zul://layout, zul://docs/{section}/{page}, zul://source/{module}
-Prompt: tulis_modul_zul, pakai_zul, evaluasi_retrieval, rapikan_arsitektur, pasang_zul
+Prompt: tulis_modul_zul, pakai_zul, evaluasi_retrieval, rapikan_arsitektur, pasang_zul, buat_laporan
 Contoh search_docs: ## panduan/menghitung-dengan-garis-dan-poligon > Menghitung lintasan dengan garis
 ```
 

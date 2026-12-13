@@ -1,0 +1,1218 @@
+"""Membangun laporan HTML satu file dari report.json.
+
+    python build_report.py report.json              # report.html di folder report.json
+    python build_report.py report.json --pdf        # juga report.pdf lewat Edge atau Chrome
+    python build_report.py report.json --periksa    # hanya memeriksa isinya
+    python build_report.py report.json -o hasil     # report.html di folder lain
+
+Urutan halamannya tetap, mengikuti cara laporan diminta di SKILL.md: judul yang
+berisi jawaban, kotak jawaban untuk pembaca umum, bagian bernomor, detail untuk
+tim teknis, lalu lampiran. Lampiran A selalu Istilah dan bagian terakhirnya
+selalu Referensi. Grafik digambar sebagai SVG beserta tabel datanya, alur
+sebagai kotak dan panah, dan gambar ditanam sebagai data URI, jadi hasilnya
+satu file yang bisa dikirim. Warnanya mengikuti mode terang atau gelap
+perangkat pembaca; PDF selalu memakai mode terang.
+
+Hanya library standar Python. Kode keluar: 0 berhasil, 1 isi perlu diperbaiki
+atau PDF gagal dibuat, 2 report.json tidak bisa dibaca.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import itertools
+import json
+import math
+import os
+import re
+import shutil
+import string
+import subprocess
+import sys
+import tempfile
+from html import escape
+from pathlib import Path
+
+BLOCK_KINDS = ("paragraf", "poin", "tabel", "grafik", "alur", "gambar", "catatan")
+CHART_KINDS = ("batang", "garis")
+COLORED_SERIES = 3
+BAR_LABEL_CHARS = 32
+BAR_COUNT = 12
+FLOW_STEPS = (2, 5)
+FLOW_NAME_CHARS = 20
+FLOW_TEXT_CHARS = 44
+FLOW_ARROW_CHARS = 14
+FLOW_MARKS = ("gagal", "berubah")
+ANSWER_POINTS = (2, 5)
+SENTENCE_WORDS = 30
+APPENDIX_SECTIONS = 20
+IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+}
+IMAGE_BYTES = 5_000_000
+DASHES = ("\u2014", "\u2013")
+DETAIL_FOR = "tim teknis"
+MONTHS = (
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember",
+)
+ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+NUMERIC_TEXT = re.compile(
+    r"[-+]?\d[\d.,]*\s?(%|x|×|ms|s|detik|menit|jam|KB|MB|GB|fps|px)?"
+)
+BOLD = re.compile(r"\*\*(.+?)\*\*")
+CODE = re.compile(r"`([^`]+)`")
+BROWSER_NAMES = ("msedge", "chrome", "google-chrome", "chromium", "chromium-browser")
+BROWSER_PATHS = (
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+)
+PDF_TIMEOUT_SECONDS = 120
+
+
+class ReportError(Exception):
+    """Laporan tidak bisa dibuat. `problems` berisi satu kalimat perbaikan per masalah."""
+
+    def __init__(self, problems: list[str] | str):
+        self.problems = [problems] if isinstance(problems, str) else list(problems)
+        super().__init__("\n".join(self.problems))
+
+
+# ---------------------------------------------------------------------------
+# Membaca dan memeriksa
+# ---------------------------------------------------------------------------
+
+
+def load_report(path: Path) -> dict:
+    """Membaca report.json. Melempar ReportError bila file tidak ada atau JSON-nya rusak."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ReportError(f"{path}: file tidak ditemukan.") from None
+    except UnicodeDecodeError:
+        raise ReportError(f"{path}: simpan file ini sebagai UTF-8.") from None
+    except json.JSONDecodeError as error:
+        raise ReportError(
+            f"{path}: JSON rusak di baris {error.lineno}: {error.msg}. Biasanya koma "
+            "kurang atau berlebih, atau tanda kutip tidak berpasangan."
+        ) from None
+    if not isinstance(data, dict):
+        raise ReportError(
+            f"{path}: isinya harus satu objek JSON, seperti contoh/kosong.json."
+        )
+    return data
+
+
+def check_report(report: dict, folder: Path) -> tuple[list[str], list[str]]:
+    """Memeriksa isi laporan. Mengembalikan (masalah yang harus diperbaiki, peringatan).
+
+    `folder` dipakai untuk mencari file gambar yang path-nya relatif.
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    if not isinstance(report, dict):
+        return ["Isi laporan harus berupa objek JSON."], []
+    if not _filled(report.get("judul")):
+        errors.append(
+            "judul: tulis jawabannya sebagai judul, misalnya 'Cache Redis paling cepat'."
+        )
+    if not _filled(report.get("tanggal")):
+        warnings.append(
+            "tanggal: kosong. Tulis tanggal pengukuran, misalnya 2026-12-13."
+        )
+    _check_answer(report.get("jawaban"), errors, warnings)
+    if not isinstance(report.get("bagian"), list) or not report["bagian"]:
+        errors.append("bagian: tulis minimal satu bagian untuk pembaca umum.")
+    for group in ("bagian", "detail", "lampiran"):
+        sections = report.get(group, [])
+        if not isinstance(sections, list):
+            if group != "bagian":
+                errors.append(f"{group}: harus berupa daftar bagian.")
+            continue
+        for index, section in enumerate(sections):
+            _check_section(section, f"{group}[{index}]", folder, errors, warnings)
+    appendix = report.get("lampiran")
+    if isinstance(appendix, list) and len(appendix) > APPENDIX_SECTIONS:
+        errors.append(f"lampiran: paling banyak {APPENDIX_SECTIONS} bagian.")
+    _check_glossary(report.get("istilah"), errors, warnings)
+    _check_references(report.get("referensi"), errors)
+    dashed = [
+        where for where, text in _strings(report, "") if any(d in text for d in DASHES)
+    ]
+    if dashed:
+        warnings.append(
+            f"{', '.join(dashed[:3])}: ada em dash atau en dash. Ganti dengan titik, "
+            "koma, atau kata 'sampai'."
+        )
+    return errors, warnings
+
+
+def _filled(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _check_answer(answer, errors: list[str], warnings: list[str]) -> None:
+    if not isinstance(answer, dict) or not _filled(answer.get("utama")):
+        errors.append(
+            "jawaban.utama: tulis satu kalimat yang langsung menjawab pertanyaan "
+            "laporan, misalnya pilihan mana yang terbaik."
+        )
+        return
+    points = answer.get("poin", [])
+    if not isinstance(points, list) or not all(_filled(point) for point in points):
+        errors.append("jawaban.poin: harus berupa daftar kalimat.")
+        return
+    low, high = ANSWER_POINTS
+    if not low <= len(points) <= high:
+        warnings.append(
+            f"jawaban.poin: ada {len(points)} poin. Pakai {low} sampai {high}: "
+            "untungnya, harganya, dan statusnya."
+        )
+    for index, text in enumerate([answer["utama"], *points]):
+        where = "jawaban.utama" if index == 0 else f"jawaban.poin[{index - 1}]"
+        _check_sentences(text, where, warnings)
+
+
+def _check_sentences(text: str, where: str, warnings: list[str]) -> None:
+    for sentence in SENTENCE_END.split(text.strip()):
+        words = len(sentence.split())
+        if words > SENTENCE_WORDS:
+            warnings.append(
+                f"{where}: satu kalimat berisi {words} kata ('{' '.join(sentence.split()[:6])} "
+                f"...'). Pecah menjadi kalimat di bawah {SENTENCE_WORDS} kata."
+            )
+
+
+def _check_section(section, where: str, folder: Path, errors, warnings) -> None:
+    if not isinstance(section, dict):
+        errors.append(f"{where}: harus berupa objek dengan judul dan isi.")
+        return
+    if not _filled(section.get("judul")):
+        errors.append(f"{where}.judul: kosong.")
+    blocks = section.get("isi")
+    if not isinstance(blocks, list) or not blocks:
+        errors.append(
+            f'{where}.isi: tulis minimal satu blok, misalnya {{"paragraf": "..."}}.'
+        )
+        return
+    for index, block in enumerate(blocks):
+        _check_block(block, f"{where}.isi[{index}]", folder, errors, warnings)
+
+
+def _kind(block) -> str | None:
+    if isinstance(block, dict) and len(block) == 1:
+        kind = next(iter(block))
+        return kind if kind in BLOCK_KINDS else None
+    return None
+
+
+def _check_block(block, where: str, folder: Path, errors, warnings) -> None:
+    kind = _kind(block)
+    if kind is None:
+        errors.append(
+            f"{where}: satu blok berisi tepat satu kunci, salah satu dari "
+            f"{', '.join(BLOCK_KINDS)}."
+        )
+        return
+    value = block[kind]
+    where = f"{where}.{kind}"
+    if kind in ("paragraf", "catatan"):
+        if not _filled(value):
+            errors.append(f"{where}: harus berupa teks.")
+        else:
+            _check_sentences(value, where, warnings)
+    elif kind == "poin":
+        if (
+            not isinstance(value, list)
+            or not value
+            or not all(_filled(v) for v in value)
+        ):
+            errors.append(f"{where}: harus berupa daftar kalimat yang tidak kosong.")
+        else:
+            for index, text in enumerate(value):
+                _check_sentences(text, f"{where}[{index}]", warnings)
+    elif kind == "tabel":
+        _check_table(value, where, errors)
+    elif kind == "grafik":
+        _check_chart(value, where, errors, warnings)
+    elif kind == "alur":
+        _check_flow(value, where, errors)
+    else:
+        _check_image(value, where, folder, errors, warnings)
+
+
+def _is_number(value) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _check_table(table, where: str, errors) -> None:
+    columns = table.get("kolom") if isinstance(table, dict) else None
+    rows = table.get("baris") if isinstance(table, dict) else None
+    if (
+        not isinstance(columns, list)
+        or not columns
+        or not all(_filled(c) for c in columns)
+    ):
+        errors.append(f"{where}.kolom: tulis nama setiap kolom.")
+        return
+    if not isinstance(rows, list) or not rows:
+        errors.append(f"{where}.baris: tulis minimal satu baris.")
+        return
+    for index, row in enumerate(rows):
+        if not isinstance(row, list) or len(row) != len(columns):
+            errors.append(
+                f"{where}.baris[{index}]: harus berisi {len(columns)} sel, sama dengan "
+                "jumlah kolom."
+            )
+        elif not all(
+            cell is None or isinstance(cell, str) or _is_number(cell) for cell in row
+        ):
+            errors.append(
+                f"{where}.baris[{index}]: sel hanya boleh teks, angka, atau null."
+            )
+
+
+def _check_chart(chart, where: str, errors, warnings) -> None:
+    if not isinstance(chart, dict):
+        errors.append(
+            f"{where}: harus berupa objek dengan jenis, judul, label, dan seri."
+        )
+        return
+    if chart.get("jenis") not in CHART_KINDS:
+        errors.append(f"{where}.jenis: pilih {' atau '.join(CHART_KINDS)}.")
+        return
+    if not _filled(chart.get("judul")):
+        errors.append(f"{where}.judul: tulis apa yang ditunjukkan grafik ini.")
+    if not _filled(chart.get("keterangan")):
+        warnings.append(
+            f"{where}.keterangan: sebutkan asal angkanya (file, data, atau alat ukur)."
+        )
+    labels = chart.get("label")
+    least = 2 if chart["jenis"] == "garis" else 1
+    if (
+        not isinstance(labels, list)
+        or len(labels) < least
+        or not all(map(_filled, labels))
+    ):
+        errors.append(f"{where}.label: tulis minimal {least} label teks.")
+        return
+    if chart["jenis"] == "batang":
+        if len(labels) > BAR_COUNT:
+            warnings.append(
+                f"{where}.label: ada {len(labels)} batang. Pilih paling banyak {BAR_COUNT} "
+                "yang penting, sisanya taruh di tabel."
+            )
+        long = [label for label in labels if len(label) > BAR_LABEL_CHARS]
+        if long:
+            warnings.append(
+                f"{where}.label: '{long[0]}' lebih dari {BAR_LABEL_CHARS} huruf dan bisa "
+                "terpotong. Singkatkan."
+            )
+    series = chart.get("seri")
+    if not isinstance(series, list) or not series:
+        errors.append(f"{where}.seri: tulis minimal satu seri.")
+        return
+    for index, item in enumerate(series):
+        place = f"{where}.seri[{index}]"
+        values = item.get("nilai") if isinstance(item, dict) else None
+        if not isinstance(item, dict) or not _filled(item.get("nama")):
+            errors.append(f"{place}.nama: kosong.")
+        elif not isinstance(values, list) or len(values) != len(labels):
+            errors.append(
+                f"{place}.nilai: harus berisi {len(labels)} nilai, satu per label."
+            )
+        elif not all(v is None or _is_number(v) for v in values):
+            errors.append(f"{place}.nilai: hanya boleh angka atau null.")
+        elif not any(_is_number(v) for v in values):
+            errors.append(f"{place}.nilai: semua null. Isi minimal satu angka.")
+    baselines = [
+        s for s in series if isinstance(s, dict) and s.get("pembanding") is True
+    ]
+    if len(baselines) > 1:
+        errors.append(f"{where}.seri: hanya satu seri yang boleh menjadi pembanding.")
+    if len(series) - len(baselines) > COLORED_SERIES:
+        errors.append(
+            f"{where}.seri: paling banyak {COLORED_SERIES} seri berwarna ditambah satu "
+            "pembanding abu-abu. Pecah menjadi dua grafik, atau gabungkan sisanya "
+            "menjadi 'Lainnya'."
+        )
+
+
+def _check_flow(flow, where: str, errors) -> None:
+    steps = flow.get("langkah") if isinstance(flow, dict) else None
+    low, high = FLOW_STEPS
+    if not isinstance(steps, list) or not low <= len(steps) <= high:
+        errors.append(
+            f"{where}.langkah: tulis {low} sampai {high} komponen. Untuk alur yang lebih "
+            "besar, gambar diagramnya sendiri dan pakai blok gambar."
+        )
+        return
+    for index, step in enumerate(steps):
+        place = f"{where}.langkah[{index}]"
+        if not isinstance(step, dict) or not _filled(step.get("nama")):
+            errors.append(f"{place}.nama: kosong.")
+            continue
+        if len(step["nama"]) > FLOW_NAME_CHARS:
+            errors.append(
+                f"{place}.nama: lebih dari {FLOW_NAME_CHARS} huruf. Singkatkan."
+            )
+        text = step.get("isi", "")
+        if not isinstance(text, str) or len(text) > FLOW_TEXT_CHARS:
+            errors.append(f"{place}.isi: teks paling banyak {FLOW_TEXT_CHARS} huruf.")
+        if step.get("tanda") not in (None, *FLOW_MARKS):
+            errors.append(
+                f"{place}.tanda: pilih {' atau '.join(FLOW_MARKS)}, atau hapus."
+            )
+    arrows = flow.get("panah")
+    if arrows is None:
+        return
+    if not isinstance(arrows, list) or len(arrows) != len(steps) - 1:
+        errors.append(
+            f"{where}.panah: harus berisi {len(steps) - 1} teks, satu per panah."
+        )
+    elif not all(isinstance(a, str) and len(a) <= FLOW_ARROW_CHARS for a in arrows):
+        errors.append(
+            f"{where}.panah: setiap teks paling banyak {FLOW_ARROW_CHARS} huruf."
+        )
+
+
+def _check_image(image, where: str, folder: Path, errors, warnings) -> None:
+    if not isinstance(image, dict) or not _filled(image.get("file")):
+        errors.append(f"{where}.file: tulis path gambar, relatif terhadap report.json.")
+        return
+    path = folder / image["file"]
+    if path.suffix.lower() not in IMAGE_TYPES:
+        errors.append(f"{where}.file: pakai {', '.join(IMAGE_TYPES)}.")
+    elif not path.is_file():
+        errors.append(f"{where}.file: {path} tidak ditemukan.")
+    elif path.stat().st_size > IMAGE_BYTES:
+        warnings.append(f"{where}.file: lebih dari 5 MB. Perkecil gambarnya.")
+    if not _filled(image.get("alt")):
+        errors.append(
+            f"{where}.alt: tulis isi gambar dalam satu kalimat untuk pembaca layar."
+        )
+
+
+def _check_glossary(glossary, errors, warnings) -> None:
+    if not glossary:
+        warnings.append(
+            "istilah: kosong. Tulis arti setiap istilah teknis yang dipakai, satu kalimat "
+            "per istilah."
+        )
+        return
+    if not isinstance(glossary, list):
+        errors.append('istilah: harus berupa daftar {"istilah": ..., "arti": ...}.')
+        return
+    for index, item in enumerate(glossary):
+        if not isinstance(item, dict) or not (
+            _filled(item.get("istilah")) and _filled(item.get("arti"))
+        ):
+            errors.append(f"istilah[{index}]: isi istilah dan arti.")
+
+
+def _check_references(references, errors) -> None:
+    if references is None:
+        return
+    if not isinstance(references, list):
+        errors.append('referensi: harus berupa daftar {"teks": ..., "lokasi": ...}.')
+        return
+    for index, item in enumerate(references):
+        if not isinstance(item, dict) or not _filled(item.get("teks")):
+            errors.append(f"referensi[{index}].teks: kosong.")
+        elif not isinstance(item.get("lokasi", ""), str):
+            errors.append(
+                f"referensi[{index}].lokasi: harus berupa path atau alamat web."
+            )
+
+
+def _strings(value, where: str):
+    if isinstance(value, str):
+        yield where or "isi", value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(item, f"{where}.{key}" if where else key)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _strings(item, f"{where}[{index}]")
+
+
+# ---------------------------------------------------------------------------
+# Menyusun halaman
+# ---------------------------------------------------------------------------
+
+
+def render_report(report: dict, folder: Path) -> str:
+    """Menyusun report.html dari isi yang sudah lolos check_report."""
+    errors, _ = check_report(report, folder)
+    if errors:
+        raise ReportError(errors)
+    ids = itertools.count(1)
+    parts = [
+        '<!doctype html><html lang="id"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width,initial-scale=1">',
+        f"<title>{escape(report['judul'])}</title><style>{CSS}</style></head><body>",
+        f"<h1>{escape(report['judul'])}</h1>",
+        _meta(report),
+        _answer(report["jawaban"]),
+    ]
+    for number, section in enumerate(report["bagian"], 1):
+        parts.append(_section(f"{number}. {section['judul']}", section, folder, ids))
+    details = report.get("detail") or []
+    if details:
+        parts.append(
+            f'<h2 class="detail">Detail untuk {escape(_audience(report))}</h2>'
+        )
+        for number, section in enumerate(details, 1):
+            parts.append(
+                _section(f"Detail {number}. {section['judul']}", section, folder, ids)
+            )
+    parts.append(_appendix(report, folder, ids))
+    parts.append(
+        '<p class="meta foot">Halaman ini dibangun dari <code>report.json</code> '
+        "dengan <code>build_report.py</code>.</p>"
+    )
+    parts.append(f"<script>{SCRIPT}</script></body></html>")
+    return "\n".join(part for part in parts if part)
+
+
+def _inline(text: str) -> str:
+    return CODE.sub(r"<code>\1</code>", BOLD.sub(r"<b>\1</b>", escape(text)))
+
+
+def _audience(report: dict) -> str:
+    audience = report.get("detail_untuk")
+    return audience if _filled(audience) else DETAIL_FOR
+
+
+def _date(text: str) -> str:
+    found = ISO_DATE.fullmatch(text.strip())
+    if not found or not 1 <= int(found.group(2)) <= 12:
+        return text
+    year, month, day = found.groups()
+    return f"{int(day)} {MONTHS[int(month) - 1]} {year}"
+
+
+def _meta(report: dict) -> str:
+    pieces = [
+        report.get("tentang"),
+        _date(report["tanggal"]) if _filled(report.get("tanggal")) else None,
+    ]
+    if _filled(report.get("untuk")):
+        pieces.append(f"untuk {report['untuk']}")
+    line = " · ".join(escape(piece) for piece in pieces if _filled(piece))
+    if report.get("detail"):
+        line += f"; detail untuk {escape(_audience(report))} ada di bagian bawah"
+    return f'<p class="meta">{line}</p>' if line else ""
+
+
+def _answer(answer: dict) -> str:
+    points = "".join(f"<li>{_inline(point)}</li>" for point in answer.get("poin", []))
+    items = f"<ul>{points}</ul>" if points else ""
+    return f'<div class="answer"><p class="big">{_inline(answer["utama"])}</p>{items}</div>'
+
+
+def _section(title: str, section: dict, folder: Path, ids) -> str:
+    return f"<section><h2>{escape(title)}</h2>{_blocks(section['isi'], folder, ids)}</section>"
+
+
+def _blocks(blocks: list, folder: Path, ids) -> str:
+    html = []
+    for block in blocks:
+        kind = _kind(block)
+        value = block[kind]
+        if kind == "paragraf":
+            html.append(f"<p>{_inline(value)}</p>")
+        elif kind == "catatan":
+            html.append(f'<div class="how">{_inline(value)}</div>')
+        elif kind == "poin":
+            html.append(
+                "<ul>" + "".join(f"<li>{_inline(v)}</li>" for v in value) + "</ul>"
+            )
+        elif kind == "tabel":
+            html.append(_table(value))
+        elif kind == "grafik":
+            html.append(_chart(value))
+        elif kind == "alur":
+            html.append(_flow(value, next(ids)))
+        else:
+            html.append(_image(value, folder))
+    return "\n".join(html)
+
+
+def _appendix(report: dict, folder: Path, ids) -> str:
+    letters = iter(string.ascii_uppercase)
+    items = []
+    if report.get("istilah"):
+        rows = "".join(
+            f"<tr><td>{escape(item['istilah'])}</td><td>{_inline(item['arti'])}</td></tr>"
+            for item in report["istilah"]
+        )
+        table = f'<div class="wrap"><table><tr><th>Istilah</th><th>Arti</th></tr>{rows}</table></div>'
+        items.append((next(letters), "Istilah", table))
+    for section in report.get("lampiran") or []:
+        items.append(
+            (next(letters), section["judul"], _blocks(section["isi"], folder, ids))
+        )
+    if report.get("referensi"):
+        rows = "".join(_reference(item) for item in report["referensi"])
+        items.append((next(letters), "Referensi", f"<ul>{rows}</ul>"))
+    if not items:
+        return ""
+    body = "".join(
+        f"<h3>{letter}. {escape(title)}</h3>{html}" for letter, title, html in items
+    )
+    return f"<section><h2>Lampiran</h2>{body}</section>"
+
+
+def _reference(item: dict) -> str:
+    place = item.get("lokasi") or ""
+    if place.startswith(("http://", "https://")):
+        link = f': <a href="{escape(place)}">{escape(place)}</a>'
+    elif place:
+        link = f": <code>{escape(place)}</code>"
+    else:
+        link = ""
+    return f"<li>{_inline(item['teks'])}{link}</li>"
+
+
+def _number(value: float) -> str:
+    if float(value).is_integer():
+        text = f"{int(value):,}"
+    else:
+        size = abs(value)
+        digits = 0 if size >= 100 else 1 if size >= 10 else 2
+        text = f"{value:,.{digits}f}"
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def _with_unit(value: float, unit: str) -> str:
+    text = _number(value)
+    if not unit:
+        return text
+    return f"{text}{unit}" if unit in ("%", "x", "×") else f"{text} {unit}"
+
+
+def _cell(value) -> str:
+    if value is None:
+        return ""
+    return _number(value) if _is_number(value) else _inline(value)
+
+
+def _numeric(value) -> bool:
+    return _is_number(value) or (
+        isinstance(value, str) and bool(NUMERIC_TEXT.fullmatch(value.strip()))
+    )
+
+
+def _table(table: dict) -> str:
+    columns = table["kolom"]
+    numeric = [
+        all(_numeric(row[i]) for row in table["baris"] if row[i] not in (None, ""))
+        and any(row[i] not in (None, "") for row in table["baris"])
+        for i in range(len(columns))
+    ]
+    head = "".join(
+        f'<th class="n">{escape(c)}</th>' if numeric[i] else f"<th>{escape(c)}</th>"
+        for i, c in enumerate(columns)
+    )
+    rows = "".join(
+        "<tr>"
+        + "".join(
+            (
+                f'<td class="n">{_cell(cell)}</td>'
+                if numeric[i]
+                else f"<td>{_cell(cell)}</td>"
+            )
+            for i, cell in enumerate(row)
+        )
+        + "</tr>"
+        for row in table["baris"]
+    )
+    return f'<div class="wrap"><table><tr>{head}</tr>{rows}</table></div>'
+
+
+# ---------------------------------------------------------------------------
+# Grafik
+# ---------------------------------------------------------------------------
+#
+# Warna seri diambil berurutan dari tiga warna, yaitu biru, oranye, dan
+# merah anggur. Seri pembanding, misalnya versi yang sedang dipakai,
+# selalu abu-abu. Keempatnya sudah diperiksa jaraknya untuk pembaca
+# buta warna (protan, deutan, tritan) di mode terang dan gelap.
+#
+# Teks memakai warna teks, bukan warna seri, dan setiap grafik
+# punya tabel datanya di bawahnya. Lebar SVG kira-kira sama
+# dengan lebar isi halaman, jadi ukuran hurufnya tetap.
+#
+
+CHART_WIDTH = 1000
+CHAR_WIDTH = 7
+
+
+def _series_classes(series: list[dict]) -> list[str]:
+    colors = iter(f"s{n}" for n in range(1, COLORED_SERIES + 1))
+    return [
+        "base" if item.get("pembanding") is True else next(colors) for item in series
+    ]
+
+
+def _ticks(low: float, high: float, count: int = 5) -> list[float]:
+    if high <= low:
+        high = low + 1
+    raw = (high - low) / (count - 1)
+    power = 10 ** math.floor(math.log10(raw))
+    step = next(m * power for m in (1, 2, 2.5, 5, 10) if m * power >= raw)
+    start = math.floor(low / step + 1e-9) * step
+    end = math.ceil(high / step - 1e-9) * step
+    return [
+        round(start + i * step, 10) for i in range(int(round((end - start) / step)) + 1)
+    ]
+
+
+def _tip(name: str, label: str, value, unit: str, single: bool) -> str:
+    shown = "tidak ada data" if value is None else _with_unit(value, unit)
+    return f"{label}: {shown}" if single else f"{name}\n{label}: {shown}"
+
+
+def _hit(tip: str, body: str) -> str:
+    label = tip.replace("\n", ", ")
+    return (
+        f'<g class="hit" tabindex="0" data-tip="{escape(tip)}" aria-label="{escape(label)}">'
+        f"{body}</g>"
+    )
+
+
+def _chart(chart: dict) -> str:
+    classes = _series_classes(chart["seri"])
+    svg = (
+        _bar_chart(chart, classes)
+        if chart["jenis"] == "batang"
+        else _line_chart(chart, classes)
+    )
+    caption = f"<b>{escape(chart['judul'])}</b>"
+    if _filled(chart.get("keterangan")):
+        caption += f"<span>{_inline(chart['keterangan'])}</span>"
+    legend = ""
+    if len(chart["seri"]) > 1:
+        legend = (
+            '<div class="legend">'
+            + "".join(
+                f'<span class="lg"><span class="sw sw-{cls}"></span>{escape(item["nama"])}</span>'
+                for item, cls in zip(chart["seri"], classes)
+            )
+            + "</div>"
+        )
+    unit = chart.get("satuan") or ""
+    head = f"<th>{escape(chart.get('judul_label') or 'Label')}</th>" + "".join(
+        f'<th class="n">{escape(item["nama"])}</th>' for item in chart["seri"]
+    )
+    rows = "".join(
+        f"<tr><td>{escape(label)}</td>"
+        + "".join(
+            f'<td class="n">{"" if item["nilai"][i] is None else _with_unit(item["nilai"][i], unit)}</td>'
+            for item in chart["seri"]
+        )
+        + "</tr>"
+        for i, label in enumerate(chart["label"])
+    )
+    table = (
+        f'<details><summary>Lihat tabel</summary><div class="wrap"><table>'
+        f"<tr>{head}</tr>{rows}</table></div></details>"
+    )
+    return f"<figure><figcaption>{caption}</figcaption>{legend}{svg}{table}</figure>"
+
+
+def _bar_path(x0: float, x1: float, y: float, height: float, radius: float = 4) -> str:
+    r = min(radius, height / 2, abs(x1 - x0))
+    top, bottom = y, y + height
+    turn = -r if x1 >= x0 else r
+    return (
+        f"M{x0:.1f},{top:.1f}H{x1 + turn:.1f}Q{x1:.1f},{top:.1f} {x1:.1f},{top + r:.1f}"
+        f"V{bottom - r:.1f}Q{x1:.1f},{bottom:.1f} {x1 + turn:.1f},{bottom:.1f}H{x0:.1f}Z"
+    )
+
+
+def _bar_chart(chart: dict, classes: list[str]) -> str:
+    labels, series = chart["label"], chart["seri"]
+    unit = chart.get("satuan") or ""
+    single = len(series) == 1
+    values = [v for item in series for v in item["nilai"] if v is not None]
+    ticks = _ticks(min(0, min(values)), max(0, max(values)))
+    low, high = ticks[0], ticks[-1]
+    left = min(260, 16 + CHAR_WIDTH * max(len(label) for label in labels))
+    right = 16 + CHAR_WIDTH * max(len(_with_unit(value, unit)) for value in values)
+    plot = CHART_WIDTH - left - right
+    bar = 18 if single else 14
+    gap, pad, top = 2, 8, 6
+    row = len(series) * bar + (len(series) - 1) * gap + 2 * pad
+    plot_height = len(labels) * row
+    height = top + plot_height + (40 if unit else 26)
+
+    def x(value: float) -> float:
+        return left + (value - low) / (high - low) * plot
+
+    parts = [
+        f'<svg class="chart" viewBox="0 0 {CHART_WIDTH} {height}" role="group" '
+        f'aria-label="{escape(chart["judul"])}">'
+    ]
+    for tick in ticks:
+        style = "axis" if tick == 0 else "grid"
+        parts.append(
+            f'<line class="{style}" x1="{x(tick):.1f}" x2="{x(tick):.1f}" y1="{top}" '
+            f'y2="{top + plot_height}"/><text class="tick" x="{x(tick):.1f}" '
+            f'y="{top + plot_height + 16}" text-anchor="middle">{_number(tick)}</text>'
+        )
+    if unit:
+        parts.append(
+            f'<text class="tick" x="{left + plot}" y="{top + plot_height + 32}" '
+            f'text-anchor="end">{escape(unit)}</text>'
+        )
+    for i, label in enumerate(labels):
+        row_top = top + i * row
+        parts.append(
+            f'<text class="lab" x="{left - 8}" y="{row_top + row / 2:.1f}" '
+            f'text-anchor="end" dominant-baseline="middle">{escape(label)}</text>'
+        )
+        for k, (item, cls) in enumerate(zip(series, classes)):
+            value = item["nilai"][i]
+            y = row_top + pad + k * (bar + gap)
+            body = f'<rect class="pad" x="{left}" y="{y - 1}" width="{plot}" height="{bar + 2}"/>'
+            if value is not None:
+                end = x(value)
+                body += (
+                    f'<path class="m bar c-{cls}" d="{_bar_path(x(0), end, y, bar)}"/>'
+                )
+                anchor, shift = ("start", 6) if value >= 0 else ("end", -6)
+                body += (
+                    f'<text class="val" x="{end + shift:.1f}" y="{y + bar / 2:.1f}" '
+                    f'text-anchor="{anchor}" dominant-baseline="middle">'
+                    f"{_with_unit(value, unit)}</text>"
+                )
+            parts.append(_hit(_tip(item["nama"], label, value, unit, single), body))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _line_chart(chart: dict, classes: list[str]) -> str:
+    labels, series = chart["label"], chart["seri"]
+    unit = chart.get("satuan") or ""
+    single = len(series) == 1
+    values = [v for item in series for v in item["nilai"] if v is not None]
+    low, high = min(values), max(values)
+    if 0 <= low <= high * 0.5:
+        low = 0
+    ticks = _ticks(low, high)
+    low, high = ticks[0], ticks[-1]
+    names = [] if single else [item["nama"] for item in series]
+    right = min(240, 24 + CHAR_WIDTH * max(map(len, names), default=0))
+    left, top, plot_height = 56, 14, 280
+    plot = CHART_WIDTH - left - right
+    height = top + plot_height + (44 if unit else 30)
+    step = plot / (len(labels) - 1)
+    every = math.ceil(len(labels) / 10)
+
+    def x(index: int) -> float:
+        return left + index * step
+
+    def y(value: float) -> float:
+        return top + plot_height - (value - low) / (high - low) * plot_height
+
+    parts = [
+        f'<svg class="chart" viewBox="0 0 {CHART_WIDTH} {height}" role="group" '
+        f'aria-label="{escape(chart["judul"])}">'
+    ]
+    for tick in ticks:
+        parts.append(
+            f'<line class="grid" x1="{left}" x2="{left + plot}" y1="{y(tick):.1f}" '
+            f'y2="{y(tick):.1f}"/><text class="tick" x="{left - 8}" y="{y(tick):.1f}" '
+            f'text-anchor="end" dominant-baseline="middle">{_number(tick)}</text>'
+        )
+    parts.append(
+        f'<line class="axis" x1="{left}" x2="{left + plot}" y1="{top + plot_height}" '
+        f'y2="{top + plot_height}"/>'
+    )
+    for i, label in enumerate(labels):
+        if i % every == 0 or i == len(labels) - 1:
+            parts.append(
+                f'<text class="tick" x="{x(i):.1f}" y="{top + plot_height + 18}" '
+                f'text-anchor="middle">{escape(label)}</text>'
+            )
+    if unit:
+        parts.append(
+            f'<text class="tick" x="{left - 8}" y="{top + plot_height + 36}" '
+            f'text-anchor="end">{escape(unit)}</text>'
+        )
+    ends = []
+    for item, cls in zip(series, classes):
+        points = [(x(i), y(v)) for i, v in enumerate(item["nilai"]) if v is not None]
+        path, previous = [], None
+        for i, value in enumerate(item["nilai"]):
+            if value is None:
+                previous = None
+                continue
+            path.append(
+                f"{'L' if previous is not None else 'M'}{x(i):.1f},{y(value):.1f}"
+            )
+            previous = i
+        parts.append(f'<path class="ln c-{cls}" d="{"".join(path)}"/>')
+        for i, value in enumerate(item["nilai"]):
+            if value is None:
+                continue
+            body = (
+                f'<circle class="pad" cx="{x(i):.1f}" cy="{y(value):.1f}" r="12"/>'
+                f'<circle class="m dot c-{cls}" cx="{x(i):.1f}" cy="{y(value):.1f}" r="4"/>'
+            )
+            parts.append(_hit(_tip(item["nama"], labels[i], value, unit, single), body))
+        ends.append([points[-1][0], points[-1][1], item["nama"]])
+    if not single:
+        ends.sort(key=lambda end: end[1])
+        for previous, current in zip(ends, ends[1:]):
+            current[1] = max(current[1], previous[1] + 14)
+        for end_x, end_y, name in ends:
+            parts.append(
+                f'<text class="lab" x="{end_x + 10:.1f}" y="{end_y:.1f}" '
+                f'dominant-baseline="middle">{escape(name)}</text>'
+            )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Alur dan gambar
+# ---------------------------------------------------------------------------
+#
+# Alur digambar sebagai kotak dari kiri ke kanan dengan panah di antaranya,
+# seperti diagram system design. Kotak bertanda "gagal" bergaris merah dan
+# kotak bertanda "berubah" bergaris biru. Kata tandanya ikut ditulis di
+# kotak itu. Versi teksnya ada di bawah diagram untuk pembaca layar.
+#
+
+FLOW_BOX_WIDTH = 160
+FLOW_GAP = 96
+FLOW_LINE_CHARS = 22
+
+
+def _wrap(text: str, width: int) -> list[str]:
+    lines: list[str] = []
+    for word in text.split():
+        if lines and len(lines[-1]) + 1 + len(word) <= width:
+            lines[-1] += f" {word}"
+        else:
+            lines.append(word)
+    return lines
+
+
+def _flow(flow: dict, number: int) -> str:
+    steps = flow["langkah"]
+    arrows = flow.get("panah") or [""] * (len(steps) - 1)
+    wrapped = [_wrap(step.get("isi", ""), FLOW_LINE_CHARS) for step in steps]
+    lines = max(len(text) for text in wrapped)
+    box = 40 + 15 * lines if lines else 48
+    pad, top = 10, 30
+    width = 2 * pad + len(steps) * FLOW_BOX_WIDTH + (len(steps) - 1) * FLOW_GAP
+    height = top + box + pad
+    marker = f"panah-{number}"
+    parts = [
+        f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" '
+        f'aria-label="{escape(flow.get("judul") or "Diagram alur")}">'
+        f'<defs><marker id="{marker}" viewBox="0 0 10 10" refX="9" refY="5" '
+        'markerWidth="8" markerHeight="8" orient="auto">'
+        '<path class="head" d="M0,0L10,5L0,10Z"/></marker></defs>'
+    ]
+    for i, step in enumerate(steps):
+        left = pad + i * (FLOW_BOX_WIDTH + FLOW_GAP)
+        center = left + FLOW_BOX_WIDTH / 2
+        mark = step.get("tanda") or ""
+        parts.append(
+            f'<rect class="node {mark}" x="{left}" y="{top}" width="{FLOW_BOX_WIDTH}" '
+            f'height="{box}" rx="8"/>'
+        )
+        if mark:
+            parts.append(
+                f'<text class="mark-{mark}" x="{center}" y="{top - 8}" '
+                f'text-anchor="middle">{mark}</text>'
+            )
+        name_y = top + 22 if lines else top + box / 2
+        parts.append(
+            f'<text class="lab strong" x="{center}" y="{name_y}" text-anchor="middle" '
+            f'dominant-baseline="middle">{escape(step["nama"])}</text>'
+        )
+        for k, line in enumerate(wrapped[i]):
+            parts.append(
+                f'<text class="tick" x="{center}" y="{top + 42 + 15 * k}" '
+                f'text-anchor="middle">{escape(line)}</text>'
+            )
+        if i < len(steps) - 1:
+            start = left + FLOW_BOX_WIDTH + 4
+            end = left + FLOW_BOX_WIDTH + FLOW_GAP - 6
+            middle = top + box / 2
+            parts.append(
+                f'<line class="conn" x1="{start}" x2="{end}" y1="{middle}" y2="{middle}" '
+                f'marker-end="url(#{marker})"/>'
+            )
+            if arrows[i]:
+                parts.append(
+                    f'<text class="tick" x="{(start + end) / 2}" y="{middle - 8}" '
+                    f'text-anchor="middle">{escape(arrows[i])}</text>'
+                )
+    parts.append("</svg>")
+    marks = {step.get("tanda") for step in steps}
+    legend = ""
+    if marks & set(FLOW_MARKS):
+        legend = '<div class="legend">'
+        if "gagal" in marks:
+            legend += (
+                '<span class="lg"><span class="sw sw-bad"></span>titik gagal</span>'
+            )
+        if "berubah" in marks:
+            legend += (
+                '<span class="lg"><span class="sw sw-new"></span>yang berubah</span>'
+            )
+        legend += "</div>"
+    items = []
+    for i, step in enumerate(steps):
+        text = escape(step["nama"])
+        if step.get("isi"):
+            text += f": {escape(step['isi'])}"
+        if step.get("tanda"):
+            text += f" ({step['tanda']})"
+        if i < len(arrows) and arrows[i]:
+            text += f", lalu {escape(arrows[i])}"
+        items.append(f"<li>{text}</li>")
+    text_version = f"<details><summary>Lihat sebagai teks</summary><ol>{''.join(items)}</ol></details>"
+    caption = ""
+    if _filled(flow.get("judul")):
+        caption = f"<b>{escape(flow['judul'])}</b>"
+    if _filled(flow.get("keterangan")):
+        caption += f"<span>{_inline(flow['keterangan'])}</span>"
+    caption = f"<figcaption>{caption}</figcaption>" if caption else ""
+    return f"<figure>{caption}{''.join(parts)}{legend}{text_version}</figure>"
+
+
+def _image(image: dict, folder: Path) -> str:
+    path = folder / image["file"]
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    source = f"data:{IMAGE_TYPES[path.suffix.lower()]};base64,{data}"
+    caption = ""
+    if _filled(image.get("keterangan")):
+        caption = (
+            f"<figcaption><span>{_inline(image['keterangan'])}</span></figcaption>"
+        )
+    return (
+        f'<figure><img alt="{escape(image["alt"])}" src="{source}">{caption}</figure>'
+    )
+
+
+# ---------------------------------------------------------------------------
+# Menulis file
+# ---------------------------------------------------------------------------
+
+
+def write_report(
+    report: dict, folder: Path, output: Path | None = None, pdf: bool = False
+) -> dict:
+    """Memeriksa lalu menulis report.html, dan report.pdf bila `pdf=True`.
+
+    Mengembalikan {"html": Path, "pdf": Path atau None, "warnings": [...]}. Melempar
+    ReportError berisi semua masalahnya bila isi belum lolos atau PDF gagal dibuat.
+    """
+    errors, warnings = check_report(report, folder)
+    if errors:
+        raise ReportError(errors)
+    target = Path(output) if output else Path(folder)
+    target.mkdir(parents=True, exist_ok=True)
+    page = target / "report.html"
+    page.write_text(render_report(report, folder), encoding="utf-8")
+    printed = print_pdf(page, target / "report.pdf") if pdf else None
+    return {"html": page, "pdf": printed, "warnings": warnings}
+
+
+def find_browser() -> str | None:
+    """Path Edge atau Chrome: CHROME_PATH, lalu PATH, lalu lokasi instalasi biasa."""
+    candidates = [os.environ.get("CHROME_PATH", "")]
+    candidates += [shutil.which(name) or "" for name in BROWSER_NAMES]
+    candidates += list(BROWSER_PATHS)
+    return next((path for path in candidates if path and Path(path).is_file()), None)
+
+
+def print_pdf(page: Path, target: Path) -> Path:
+    """Mencetak report.html menjadi PDF dengan browser headless (mode terang)."""
+    browser = find_browser()
+    if browser is None:
+        raise ReportError(
+            "Edge atau Chrome tidak ditemukan, jadi PDF tidak dibuat. Setel CHROME_PATH "
+            "ke file browser-nya, atau buka report.html lalu cetak ke PDF."
+        )
+    target.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(prefix="laporan-") as profile:
+        command = [
+            browser,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            f"--user-data-dir={profile}",
+            "--no-pdf-header-footer",
+            f"--print-to-pdf={target}",
+            page.resolve().as_uri(),
+        ]
+        try:
+            subprocess.run(
+                command, capture_output=True, timeout=PDF_TIMEOUT_SECONDS, check=False
+            )
+        except subprocess.TimeoutExpired:
+            raise ReportError(
+                f"Browser tidak selesai dalam {PDF_TIMEOUT_SECONDS} detik."
+            ) from None
+    if not target.is_file() or target.stat().st_size == 0:
+        raise ReportError(f"PDF tidak terbentuk. Coba buka {page} lalu cetak ke PDF.")
+    return target
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Membangun report.html satu file dari report.json."
+    )
+    parser.add_argument("source", type=Path, help="file report.json")
+    parser.add_argument(
+        "-o", "--output", type=Path, help="folder hasil (bawaan: folder report.json)"
+    )
+    parser.add_argument(
+        "--pdf",
+        action="store_true",
+        help="juga membuat report.pdf lewat Edge atau Chrome",
+    )
+    parser.add_argument(
+        "--periksa", action="store_true", help="hanya memeriksa isi, tanpa menulis file"
+    )
+    args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    try:
+        report = load_report(args.source)
+    except ReportError as error:
+        print(f"GAGAL      {error}")
+        return 2
+    folder = args.source.resolve().parent
+    errors, warnings = check_report(report, folder)
+    for warning in warnings:
+        print(f"PERINGATAN {warning}")
+    for problem in errors:
+        print(f"GAGAL      {problem}")
+    if errors:
+        return 1
+    if args.periksa:
+        print("LOLOS")
+        return 0
+    try:
+        result = write_report(report, folder, args.output, pdf=args.pdf)
+    except ReportError as error:
+        for problem in error.problems:
+            print(f"GAGAL      {problem}")
+        return 1
+    for key in ("html", "pdf"):
+        if result[key]:
+            print(
+                f"OK         {result[key].resolve()} ({result[key].stat().st_size // 1024} KB)"
+            )
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Gaya dan skrip halaman
+# ---------------------------------------------------------------------------
+
+LIGHT = (
+    "color-scheme:light;--surface:#fff;--text-1:#191919;--text-2:#5f5f5f;"
+    "--grid:#e7e7e7;--axis:#b5b5b5;--border:#d9d9d9;--th:#f3f4f6;--how:#f6f6f6;"
+    "--boxline:#257de0;--s1:#257de0;--s2:#e0611f;--s3:#7e304f;--base:#8c8c8c;"
+    "--bad:#dc3c3d;--bad-text:#b42324;--accent-text:#1f6fc5"
+)
+DARK = (
+    "color-scheme:dark;--surface:#191919;--text-1:#efefef;--text-2:#a3a3a3;"
+    "--grid:#303030;--axis:#5a5a5a;--border:#3a3a3a;--th:#242424;--how:#222;"
+    "--boxline:#338ced;--s1:#338ced;--s2:#e76624;--s3:#a63f7d;--base:#adadad;"
+    "--bad:#eb6263;--bad-text:#eb6263;--accent-text:#6aaef5"
+)
+CSS = f"""
+:root{{{LIGHT}}}
+@media (prefers-color-scheme:dark){{:root{{{DARK}}}}}
+@media print{{:root{{{LIGHT}}}body{{max-width:none;margin:0}}figure,table,.answer,.how{{break-inside:avoid}}h2,h3{{break-after:avoid}}.viz-tip{{display:none}}}}
+body{{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:1080px;margin:24px auto;padding:0 18px;color:var(--text-1);background:var(--surface);line-height:1.6}}
+h1{{font-size:26px;line-height:1.3;margin-bottom:4px}}h2{{margin-top:44px;border-bottom:1px solid var(--border);padding-bottom:4px}}
+h2.detail{{margin-top:64px;border-bottom:3px solid var(--border)}}h3{{margin-top:26px}}
+.meta{{color:var(--text-2);margin-top:0}}.foot{{margin-top:40px;font-size:13px}}
+.answer{{border:2px solid var(--boxline);border-radius:10px;padding:14px 20px;margin:18px 0}}
+.answer .big{{font-size:21px;font-weight:650;line-height:1.4;margin:0}}.answer ul{{margin:8px 0 2px;padding-left:20px}}.answer li{{margin:3px 0}}
+.how{{background:var(--how);border-left:4px solid var(--axis);padding:8px 14px;margin:12px 0;font-size:14px}}
+.wrap{{overflow-x:auto}}table{{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}}
+td,th{{border:1px solid var(--border);padding:5px 10px;text-align:left;vertical-align:top}}th{{background:var(--th)}}
+td.n,th.n{{text-align:right;font-variant-numeric:tabular-nums}}img{{max-width:100%}}code{{font-size:13px}}
+figure{{margin:22px 0;padding:14px 16px;border:1px solid var(--border);border-radius:8px}}
+figcaption{{margin-bottom:6px}}figcaption b{{display:block;font-size:16px}}figcaption span{{display:block;font-size:13px;color:var(--text-2)}}
+.legend{{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 4px;font-size:13px;color:var(--text-2)}}.lg{{display:inline-flex;align-items:center;gap:6px}}
+.sw{{width:12px;height:12px;border-radius:3px;display:inline-block;box-sizing:border-box}}
+.sw-s1{{background:var(--s1)}}.sw-s2{{background:var(--s2)}}.sw-s3{{background:var(--s3)}}.sw-base{{background:var(--base)}}
+.sw-bad{{border:2px solid var(--bad)}}.sw-new{{border:2px solid var(--s1)}}
+svg.chart{{width:100%;height:auto;display:block;overflow:visible}}.chart text{{font-family:inherit}}
+.tick{{font-size:11px;fill:var(--text-2);font-variant-numeric:tabular-nums}}.lab{{font-size:12.5px;fill:var(--text-1)}}.strong{{font-weight:650}}
+.val{{font-size:12px;fill:var(--text-1);font-weight:600;font-variant-numeric:tabular-nums}}
+.grid{{stroke:var(--grid);stroke-width:1}}.axis{{stroke:var(--axis);stroke-width:1}}
+.c-s1{{fill:var(--s1);stroke:var(--s1)}}.c-s2{{fill:var(--s2);stroke:var(--s2)}}.c-s3{{fill:var(--s3);stroke:var(--s3)}}.c-base{{fill:var(--base);stroke:var(--base)}}
+path.bar{{stroke:none}}.ln{{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}circle.dot{{stroke:var(--surface);stroke-width:2}}
+.pad{{fill:transparent;stroke:none}}.hit{{outline:none}}.hit:hover .m,.hit:focus-visible .m{{opacity:.72}}.hit:focus-visible .pad{{stroke:var(--text-2);stroke-width:1}}
+.node{{fill:var(--surface);stroke:var(--axis);stroke-width:1.5}}.node.gagal{{stroke:var(--bad);stroke-width:2.5}}.node.berubah{{stroke:var(--s1);stroke-width:2.5}}
+.conn{{stroke:var(--axis);stroke-width:2}}.head{{fill:var(--axis)}}
+.mark-gagal{{font-size:11px;font-weight:650;fill:var(--bad-text)}}.mark-berubah{{font-size:11px;font-weight:650;fill:var(--accent-text)}}
+details{{margin-top:8px;font-size:14px}}summary{{cursor:pointer;color:var(--text-2)}}
+.viz-tip{{position:fixed;z-index:20;background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.18);pointer-events:none;max-width:340px;line-height:1.45;white-space:pre-line}}
+"""
+SCRIPT = """
+(() => {
+  const tip = document.createElement('div');
+  tip.className = 'viz-tip'; tip.hidden = true; document.body.append(tip);
+  const show = (el, x, y) => {
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    const box = tip.getBoundingClientRect();
+    tip.style.left = Math.min(x + 12, innerWidth - box.width - 8) + 'px';
+    tip.style.top = Math.max(8, y - box.height - 12) + 'px';
+  };
+  document.querySelectorAll('.hit').forEach((el) => {
+    el.addEventListener('pointermove', (e) => show(el, e.clientX, e.clientY));
+    el.addEventListener('pointerleave', () => { tip.hidden = true; });
+    el.addEventListener('focus', () => { const b = el.getBoundingClientRect(); show(el, b.right, b.top); });
+    el.addEventListener('blur', () => { tip.hidden = true; });
+  });
+})();
+"""
+
+
+if __name__ == "__main__":
+    sys.exit(main())

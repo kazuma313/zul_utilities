@@ -1,0 +1,482 @@
+"""Tests without a browser or model for scripts/build_report.py and the report tools.
+
+python -m pytest framework/agentic/utilities/laporan_html/tests -q -p no:cacheprovider
+"""
+
+import base64
+import copy
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+SKILL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL / "scripts"))
+sys.path.insert(0, str(SKILL.parent.parent))
+import build_report as br  # noqa: E402
+from utilities.laporan_html import laporan_html_skill as skill  # noqa: E402
+
+EXAMPLE = SKILL / "contoh" / "report.json"
+EMPTY = SKILL / "contoh" / "kosong.json"
+PIXEL = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+)
+
+
+def example() -> dict:
+    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+
+
+def minimal(**changes) -> dict:
+    report = {
+        "judul": "Pengaturan B paling cepat",
+        "tanggal": "2026-12-13",
+        "jawaban": {
+            "utama": "Pakai pengaturan B.",
+            "poin": ["Lebih cepat.", "Belum dipasang."],
+        },
+        "bagian": [
+            {"judul": "Hasil", "isi": [{"paragraf": "Saya ukur dua pengaturan."}]}
+        ],
+        "istilah": [
+            {
+                "istilah": "p95",
+                "arti": "95 dari 100 permintaan selesai dalam waktu ini.",
+            }
+        ],
+    }
+    report.update(changes)
+    return report
+
+
+def with_block(block: dict, **changes) -> dict:
+    return minimal(bagian=[{"judul": "Hasil", "isi": [block]}], **changes)
+
+
+def chart(**changes) -> dict:
+    spec = {
+        "jenis": "batang",
+        "judul": "Waktu respons",
+        "keterangan": "Sumber: data/hasil.csv.",
+        "satuan": "ms",
+        "label": ["A", "B"],
+        "seri": [{"nama": "p95", "nilai": [820, 95]}],
+    }
+    spec.update(changes)
+    return {"grafik": spec}
+
+
+def problems(report: dict, folder: Path = SKILL) -> tuple[list[str], list[str]]:
+    return br.check_report(report, folder)
+
+
+# ---------------------------------------------------------------------------
+# Examples
+# ---------------------------------------------------------------------------
+
+
+def test_the_example_passes_without_warnings():
+    assert problems(example()) == ([], [])
+
+
+def test_the_empty_template_names_every_missing_field():
+    errors, warnings = problems(json.loads(EMPTY.read_text(encoding="utf-8")))
+
+    joined = "\n".join(errors)
+    for field in (
+        "judul",
+        "jawaban.utama",
+        "bagian[0].judul",
+        "bagian[0].isi[0].paragraf",
+    ):
+        assert field in joined
+    assert any(w.startswith("tanggal") for w in warnings)
+
+
+def test_the_example_contains_no_dashes_the_rules_forbid():
+    assert "—" not in EXAMPLE.read_text(encoding="utf-8")
+    assert "–" not in EXAMPLE.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Page order
+# ---------------------------------------------------------------------------
+
+
+def test_the_page_puts_the_answer_first_and_the_details_after_the_sections():
+    page = br.render_report(example(), SKILL)
+
+    order = [
+        "<h1>Cache Redis 5 menit paling cocok untuk halaman katalog</h1>",
+        '<div class="answer"><p class="big">Pakai cache Redis 5 menit',
+        "<h2>1. Empat pengaturan dalam satu tabel</h2>",
+        "<h2>3. Yang perlu diputuskan</h2>",
+        '<h2 class="detail">Detail untuk tim backend</h2>',
+        "<h2>Detail 1. Alur permintaan setelah perubahan</h2>",
+        "<h2>Lampiran</h2>",
+        "<h3>A. Istilah</h3>",
+        "<h3>B. Cara mengulang pengukuran</h3>",
+        "<h3>C. Referensi</h3>",
+    ]
+    positions = [page.index(text) for text in order]
+    assert positions == sorted(positions)
+
+
+def test_the_meta_line_names_the_date_and_both_readers():
+    page = br.render_report(example(), SKILL)
+
+    assert "13 Desember 2026" in page
+    assert "untuk pemilik produk; detail untuk tim backend ada di bagian bawah" in page
+
+
+def test_without_details_and_appendix_the_page_has_neither():
+    page = br.render_report(minimal(istilah=[]), SKILL)
+
+    assert 'class="detail"' not in page
+    assert "<h2>Lampiran</h2>" not in page
+
+
+def test_references_link_urls_and_show_paths_as_code():
+    page = br.render_report(example(), SKILL)
+
+    assert '<a href="https://redis.io/docs/latest/commands/expire/">' in page
+    assert "<code>data/load_test.csv</code>" in page
+
+
+# ---------------------------------------------------------------------------
+# Text
+# ---------------------------------------------------------------------------
+
+
+def test_text_is_escaped_and_only_bold_and_code_become_tags():
+    report = with_block(
+        {"paragraf": "Nilai <b>x</b> dan **tebal** dan `kode <i>`."},
+        judul="<script>alert(1)</script>",
+    )
+    page = br.render_report(report, SKILL)
+
+    assert "<script>alert(1)</script>" not in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert (
+        "Nilai &lt;b&gt;x&lt;/b&gt; dan <b>tebal</b> dan <code>kode &lt;i&gt;</code>."
+        in page
+    )
+
+
+def test_long_sentences_and_dashes_are_warned_about():
+    long = " ".join(["kata"] * 35) + "."
+    report = with_block({"paragraf": f"{long} Hasilnya — cepat."})
+    errors, warnings = problems(report)
+
+    assert not errors
+    assert any("35 kata" in w for w in warnings)
+    assert any("em dash" in w for w in warnings)
+
+
+def test_answer_point_count_and_missing_glossary_are_warned_about():
+    report = minimal(jawaban={"utama": "Pakai B.", "poin": ["Cepat."]}, istilah=[])
+    _, warnings = problems(report)
+
+    assert any(w.startswith("jawaban.poin: ada 1 poin") for w in warnings)
+    assert any(w.startswith("istilah: kosong") for w in warnings)
+
+
+def test_a_block_needs_exactly_one_known_key():
+    errors, _ = problems(with_block({"paragraf": "a", "poin": ["b"]}))
+    assert "satu blok berisi tepat satu kunci" in errors[0]
+
+    errors, _ = problems(with_block({"video": "a.mp4"}))
+    assert "satu blok berisi tepat satu kunci" in errors[0]
+
+
+# ---------------------------------------------------------------------------
+# Tables and numbers
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [(1234, "1.234"), (95.4, "95,4"), (0.912, "0,91"), (-3.0, "-3"), (12.0, "12")],
+)
+def test_numbers_use_indonesian_separators(value, text):
+    assert br._number(value) == text
+
+
+def test_units_follow_the_number():
+    assert br._with_unit(95, "ms") == "95 ms"
+    assert br._with_unit(91.5, "%") == "91,5%"
+    assert br._with_unit(2.8, "x") == "2,8x"
+
+
+def test_numeric_columns_are_right_aligned():
+    table = {"kolom": ["Nama", "p95"], "baris": [["A", 820], ["B", "95 ms"]]}
+    page = br.render_report(with_block({"tabel": table}), SKILL)
+
+    assert '<th>Nama</th><th class="n">p95</th>' in page
+    assert '<td>A</td><td class="n">820</td>' in page
+
+
+def test_a_row_with_the_wrong_cell_count_fails():
+    table = {"kolom": ["Nama", "p95"], "baris": [["A"]]}
+    errors, _ = problems(with_block({"tabel": table}))
+
+    assert errors == [
+        "bagian[0].isi[0].tabel.baris[0]: harus berisi 2 sel, sama dengan jumlah kolom."
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Charts
+# ---------------------------------------------------------------------------
+
+
+def test_ticks_are_round_numbers_that_cover_the_values():
+    assert br._ticks(0, 820) == [0, 250, 500, 750, 1000]
+    assert br._ticks(0, 0) == [0, 0.25, 0.5, 0.75, 1]
+
+
+def test_a_bar_chart_has_a_bar_a_value_and_a_table_per_value():
+    page = br.render_report(with_block(chart()), SKILL)
+
+    assert page.count('class="m bar c-s1"') == 2
+    assert ">820 ms</text>" in page
+    assert '<td class="n">95 ms</td>' in page
+    assert "<summary>Lihat tabel</summary>" in page
+    assert 'data-tip="A: 820 ms"' in page
+
+
+def test_the_baseline_is_grey_and_the_others_take_colors_in_order():
+    series = [
+        {"nama": "Sekarang", "pembanding": True, "nilai": [3, 4]},
+        {"nama": "A", "nilai": [1, 2]},
+        {"nama": "B", "nilai": [2, 3]},
+        {"nama": "C", "nilai": [3, 1]},
+    ]
+    report = with_block(chart(jenis="garis", seri=series))
+    assert problems(report) == ([], [])
+
+    page = br.render_report(report, SKILL)
+    for cls in ("c-base", "c-s1", "c-s2", "c-s3"):
+        assert f'class="ln {cls}"' in page
+    assert 'class="sw sw-base"></span>Sekarang' in page
+
+
+def test_more_than_three_colored_series_fail():
+    series = [{"nama": n, "nilai": [1, 2]} for n in "ABCD"]
+    errors, _ = problems(with_block(chart(seri=series)))
+
+    assert "paling banyak 3 seri berwarna" in errors[0]
+
+
+def test_series_must_have_one_number_per_label():
+    errors, _ = problems(with_block(chart(seri=[{"nama": "p95", "nilai": [1]}])))
+    assert errors == [
+        "bagian[0].isi[0].grafik.seri[0].nilai: harus berisi 2 nilai, satu per label."
+    ]
+
+    errors, _ = problems(with_block(chart(seri=[{"nama": "p95", "nilai": ["1", 2]}])))
+    assert errors == [
+        "bagian[0].isi[0].grafik.seri[0].nilai: hanya boleh angka atau null."
+    ]
+
+
+def test_a_gap_in_a_line_starts_a_new_segment():
+    series = [{"nama": "p95", "nilai": [1, None, 3, 4]}]
+    page = br.render_report(
+        with_block(chart(jenis="garis", label=list("abcd"), seri=series)), SKILL
+    )
+
+    path = re.search(r'class="ln c-s1" d="([^"]+)"', page).group(1)
+    assert path.count("M") == 2
+    assert "b: tidak ada data" not in page
+
+
+def test_a_chart_without_a_source_is_warned_about():
+    _, warnings = problems(with_block(chart(keterangan="")))
+
+    assert any("sebutkan asal angkanya" in w for w in warnings)
+
+
+# ---------------------------------------------------------------------------
+# Flows and images
+# ---------------------------------------------------------------------------
+
+
+def flow(**changes) -> dict:
+    spec = {
+        "judul": "Permintaan",
+        "langkah": [
+            {"nama": "Browser"},
+            {"nama": "API", "isi": "menyusun daftar", "tanda": "berubah"},
+            {"nama": "Database", "tanda": "gagal"},
+        ],
+        "panah": ["minta", "baca"],
+    }
+    spec.update(changes)
+    return {"alur": spec}
+
+
+def test_a_flow_draws_boxes_arrows_marks_and_a_text_version():
+    page = br.render_report(with_block(flow()), SKILL)
+
+    assert page.count('<rect class="node') == 3
+    assert page.count('marker-end="url(#panah-1)"') == 2
+    assert 'class="node berubah"' in page and 'class="node gagal"' in page
+    assert "titik gagal" in page and "yang berubah" in page
+    assert "<li>API: menyusun daftar (berubah), lalu baca</li>" in page
+
+
+def test_flow_limits_fail_with_a_fix():
+    steps = [{"nama": f"Langkah {n}"} for n in range(6)]
+    errors, _ = problems(with_block(flow(langkah=steps, panah=None)))
+    assert "tulis 2 sampai 5 komponen" in errors[0]
+
+    errors, _ = problems(with_block(flow(panah=["minta"])))
+    assert errors == [
+        "bagian[0].isi[0].alur.panah: harus berisi 2 teks, satu per panah."
+    ]
+
+    bad = flow()
+    bad["alur"]["langkah"][0]["tanda"] = "rusak"
+    errors, _ = problems(with_block(bad))
+    assert "tanda: pilih gagal atau berubah" in errors[0]
+
+
+def test_an_image_is_embedded_and_needs_alt_text(tmp_path):
+    (tmp_path / "titik.png").write_bytes(PIXEL)
+    report = with_block({"gambar": {"file": "titik.png", "alt": "Satu titik"}})
+
+    page = br.render_report(report, tmp_path)
+    assert '<img alt="Satu titik" src="data:image/png;base64,' in page
+
+    errors, _ = problems(with_block({"gambar": {"file": "titik.png"}}), tmp_path)
+    assert errors == [
+        "bagian[0].isi[0].gambar.alt: tulis isi gambar dalam satu kalimat untuk pembaca layar."
+    ]
+
+    errors, _ = problems(
+        with_block({"gambar": {"file": "hilang.png", "alt": "x"}}), tmp_path
+    )
+    assert "tidak ditemukan" in errors[0]
+
+
+# ---------------------------------------------------------------------------
+# Files, PDF, and command line
+# ---------------------------------------------------------------------------
+
+
+def test_render_refuses_a_report_with_problems():
+    with pytest.raises(br.ReportError) as raised:
+        br.render_report(minimal(judul=""), SKILL)
+
+    assert raised.value.problems[0].startswith("judul:")
+
+
+def test_the_command_writes_the_page_next_to_the_json(tmp_path, capsys):
+    source = tmp_path / "report.json"
+    source.write_text(json.dumps(minimal()), encoding="utf-8")
+
+    assert br.main([str(source)]) == 0
+    assert (
+        (tmp_path / "report.html")
+        .read_text(encoding="utf-8")
+        .startswith("<!doctype html>")
+    )
+    assert "OK" in capsys.readouterr().out
+
+
+def test_the_command_exit_codes(tmp_path, capsys):
+    assert br.main([str(EXAMPLE), "--periksa"]) == 0
+    assert capsys.readouterr().out.strip().endswith("LOLOS")
+    assert br.main([str(EMPTY), "--periksa"]) == 1
+    assert br.main([str(tmp_path / "tidak-ada.json")]) == 2
+    broken = tmp_path / "rusak.json"
+    broken.write_text('{"judul": "a",}', encoding="utf-8")
+    assert br.main([str(broken)]) == 2
+    assert "JSON rusak di baris 1" in capsys.readouterr().out
+
+
+def test_without_a_browser_the_pdf_fails_with_a_fix(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(br, "find_browser", lambda: None)
+    source = tmp_path / "report.json"
+    source.write_text(json.dumps(minimal()), encoding="utf-8")
+
+    assert br.main([str(source), "--pdf"]) == 1
+    assert "CHROME_PATH" in capsys.readouterr().out
+
+
+def test_the_pdf_is_printed_headless_with_its_own_profile(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        target = next(a for a in command if a.startswith("--print-to-pdf="))
+        Path(target.split("=", 1)[1]).write_bytes(b"%PDF-1.7")
+
+    monkeypatch.setattr(br, "find_browser", lambda: "browser.exe")
+    monkeypatch.setattr(br.subprocess, "run", fake_run)
+    page = tmp_path / "report.html"
+    page.write_text("<p>x</p>", encoding="utf-8")
+
+    assert br.print_pdf(page, tmp_path / "report.pdf") == tmp_path / "report.pdf"
+    assert calls[0][0] == "browser.exe"
+    assert "--headless=new" in calls[0]
+    assert any(a.startswith("--user-data-dir=") for a in calls[0])
+    assert calls[0][-1] == page.resolve().as_uri()
+
+
+def test_print_styles_force_the_light_colors():
+    css = br.CSS
+    assert css.index("@media (prefers-color-scheme:dark)") < css.index("@media print")
+    assert f"@media print{{:root{{{br.LIGHT}}}" in css
+
+
+# ---------------------------------------------------------------------------
+# Wrapper
+# ---------------------------------------------------------------------------
+
+
+def test_the_wrapper_checks_fenced_json():
+    text = "```json\n" + json.dumps(minimal()) + "\n```"
+
+    assert skill.periksa_laporan(text).endswith("LOLOS")
+    assert skill.periksa_laporan('{"judul": ').startswith("GAGAL")
+    assert skill.periksa_laporan("bukan json").startswith("GAGAL      isian bukan JSON")
+
+
+def test_the_wrapper_writes_inside_the_output_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("LAPORAN_OUTPUT_DIR", str(tmp_path))
+
+    result = skill.buat_laporan(minimal(), "uji-cache")
+
+    assert (tmp_path / "uji-cache" / "report.html").is_file()
+    assert (tmp_path / "uji-cache" / "report.json").is_file()
+    assert result.splitlines()[-1].startswith("OK")
+
+
+def test_the_wrapper_refuses_folder_names_that_leave_the_output(tmp_path, monkeypatch):
+    monkeypatch.setenv("LAPORAN_OUTPUT_DIR", str(tmp_path))
+
+    for name in ("../luar", "a/b", ".."):
+        assert skill.buat_laporan(minimal(), name).startswith("GAGAL      nama folder")
+    assert not any(tmp_path.parent.glob("luar"))
+
+
+def test_the_wrapper_writes_nothing_when_the_report_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("LAPORAN_OUTPUT_DIR", str(tmp_path))
+
+    result = skill.buat_laporan(minimal(judul=""), "kosong")
+
+    assert result.endswith("BELUM LOLOS")
+    assert not (tmp_path / "kosong").exists()
+
+
+def test_the_wrapper_does_not_change_the_input():
+    report = minimal()
+    before = copy.deepcopy(report)
+
+    skill.periksa_laporan(report)
+
+    assert report == before
