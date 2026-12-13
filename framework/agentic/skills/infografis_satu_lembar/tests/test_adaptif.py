@@ -222,7 +222,7 @@ MASALAH = {
     "sumber dan kaki tidak muat satu baris": (
         "adaptif_cara_menanam.json",
         lambda c: c.update(
-            sumber="Survei Dinas Pertanian Kota tentang kebun rumah tangga di perkotaan, 2026"
+            sumber="Survei komunitas Tanam Kota tentang kebun rumah tangga di perkotaan, 2026"
         ),
         "maksimal 100 supaya muat satu baris di kaki lembar",
     ),
