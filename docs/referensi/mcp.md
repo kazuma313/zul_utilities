@@ -114,7 +114,7 @@ Kalimat `Diperiksa: …` di akhir setiap jawaban menyebut pemeriksaan yang dijal
 
 Jika tidak ada temuan, jawabannya `Struktur sudah sesuai`. Tool ini tidak memindahkan atau mengubah file; yang memindahkannya adalah code assistant setelah pemilik proyek setuju. Isi `.env` tidak pernah dibaca.
 
-File dan folder dihitung dilacak git jika muncul di `git ls-files`; folder cukup berisi satu file yang dilacak, karena `git mv` memindahkan folder itu utuh. `git ls-files` hanya membaca index git, dan dijalankan dengan fsmonitor dimatikan. File di folder yang diabaikan `.gitignore` dihitung belum dilacak.
+File dan folder dihitung dilacak git jika muncul di `git ls-files`; folder cukup berisi satu file yang dilacak, karena `git mv` memindahkan folder itu utuh. `git ls-files` hanya membaca index git, dan dijalankan dengan fsmonitor dimatikan. Program `git` dicari hanya di folder PATH yang absolut dan berada di luar folder yang diperiksa, bukan di folder kerja. File di folder yang diabaikan `.gitignore` dihitung belum dilacak.
 
 `path` harus berada di dalam folder kerja server atau di dalam salah satu folder di environment variable `ZUL_PROJECT_ROOTS` (dipisah `;` di Windows, `:` di Linux dan macOS). Folder lain, root drive, folder home, dan folder yang tidak ada dijawab sebagai galat. Path di pesannya tampil seperti yang diketik, termasuk path Windows seperti `C:\proyek\toko`. Nama file yang berisi karakter khusus tidak dibuatkan perintah dan ditampilkan ber-escape; semua perintah memakai `--`. Contoh config yang mendaftarkan folder:
 

@@ -395,6 +395,29 @@ class Plan:
     in_git: bool = False
 
 
+def _git_program(root: Path) -> str | None:
+    """Path absolut program git dari folder di PATH, atau None jika tidak ada.
+
+    Nama `git` saja tidak dipakai, karena di Windows nama itu juga dicari di
+    folder kerja, jadi repository asing yang berisi git.exe bisa menjalankan
+    programnya sendiri. Folder PATH yang relatif atau berada di dalam folder
+    yang diperiksa juga dilewati.
+    """
+    checked = root.resolve()
+    names = ("git.exe",) if os.name == "nt" else ("git",)
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not folder or not os.path.isabs(folder):
+            continue
+        place = Path(folder).resolve()
+        if place == checked or checked in place.parents:
+            continue
+        for name in names:
+            program = place / name
+            if program.is_file() and os.access(program, os.X_OK):
+                return str(program)
+    return None
+
+
 def _tracked(root: Path) -> set[str] | None:
     """Nama di root yang dilacak git, atau None jika root di luar repository git.
 
@@ -403,7 +426,10 @@ def _tracked(root: Path) -> set[str] | None:
     membaca index, dan fsmonitor dimatikan supaya config repository yang
     diperiksa tidak bisa menjalankan program lain.
     """
-    command = ["git", "-c", "core.fsmonitor=false", "-C", str(root)]
+    program = _git_program(root)
+    if program is None:
+        return None
+    command = [program, "-c", "core.fsmonitor=false", "-C", str(root)]
     try:
         done = subprocess.run(
             [*command, "ls-files", "-z"],

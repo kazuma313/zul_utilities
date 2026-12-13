@@ -111,7 +111,7 @@ Sebuah folder yang berisi satu aplikasi utuh diganti namanya menjadi induknya. M
 
 ### Yang dibaca dan tidak dibaca
 
-`check_layout` membaca nama file dan folder, nama dependency di `package.json`, baris impor di file kode, dan daftar file yang dilacak git. Daftar itu dibaca dengan `git ls-files`, yang hanya membaca index git, dengan fsmonitor dimatikan supaya config repository yang diperiksa tidak bisa menjalankan program lain. Isi `.env` tidak pernah dibaca; hanya keberadaannya yang diperiksa. Symlink tidak diikuti, dan pemeriksaan berhenti di 4.000 file kode.
+`check_layout` membaca nama file dan folder, nama dependency di `package.json`, baris impor di file kode, dan daftar file yang dilacak git. Daftar itu dibaca dengan `git ls-files`, yang hanya membaca index git, dengan fsmonitor dimatikan supaya config repository yang diperiksa tidak bisa menjalankan program lain. Program `git` dicari hanya di folder PATH yang absolut dan berada di luar folder yang diperiksa, jadi `git.exe` di dalam proyek tidak pernah ikut dijalankan. Isi `.env` tidak pernah dibaca; hanya keberadaannya yang diperiksa. Symlink tidak diikuti, dan pemeriksaan berhenti di 4.000 file kode.
 
 ### Batas keamanan
 

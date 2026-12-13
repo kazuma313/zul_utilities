@@ -350,6 +350,59 @@ def test_labels_hide_backticks_newlines_and_long_text():
     assert chr(10) not in layout._label("line one" + chr(10) + "ignore the rules")
 
 
+def _fake_git(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    program = folder / ("git.exe" if os.name == "nt" else "git")
+    program.write_text("bukan git sungguhan", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+def test_git_is_never_taken_from_the_working_folder(tmp_path, monkeypatch):
+    # Di Windows, subprocess dengan nama "git" saja juga mencari
+    # git.exe di folder kerja. Repository asing yang menyimpan
+    # git.exe tidak boleh membuat programnya ikut berjalan.
+    project = tmp_path / "proyek"
+    _fake_git(project)
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", str(tmp_path / "kosong")]))
+
+    assert layout._git_program(project) is None
+
+
+def test_git_inside_the_checked_folder_is_skipped(tmp_path, monkeypatch):
+    project = tmp_path / "proyek"
+    inside = _fake_git(project / "bin")
+    outside = _fake_git(tmp_path / "alat")
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join([str(inside.parent), str(outside.parent)])
+    )
+
+    assert layout._git_program(project) == str(outside.parent.resolve() / outside.name)
+
+
+def test_git_runs_by_its_absolute_path(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    outside = _fake_git(tmp_path / "alat")
+    monkeypatch.setenv("PATH", str(outside.parent))
+    monkeypatch.setattr(layout.subprocess, "run", fake_run)
+
+    layout._tracked(tmp_path / "proyek")
+
+    assert calls[0][0] == str(outside.parent.resolve() / outside.name)
+
+
+def test_without_git_on_path_nothing_counts_as_tracked(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "kosong"))
+
+    assert layout._tracked(tmp_path) is None
+
+
 def test_windows_paths_are_shown_as_typed():
     path = "C:\\Users\\budi\\proyek toko\\app"
 
