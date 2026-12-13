@@ -95,7 +95,7 @@ MCP server Zul punya dua tool dan satu prompt untuk pekerjaan ini. Semuanya hany
 | Nama | Jenis | Gunanya |
 |---|---|---|
 | `layout_rules` | tool dan resource `zul://layout` | Mengembalikan halaman ini, supaya assistant mengikuti aturan yang sama dengan yang kamu baca. |
-| `check_layout` | tool | Memeriksa folder proyek dan mengembalikan rencana: file yang perlu dipindahkan beserta perintah `git mv`, folder yang perlu keputusan, impor yang melompati batas induk, dan kekurangan tiap induk. |
+| `check_layout` | tool | Memeriksa folder proyek dan mengembalikan rencana: file yang perlu dipindahkan beserta perintahnya (`git mv` untuk file yang dilacak git, `mv` untuk yang belum, didahului `mkdir` untuk folder tujuan yang belum ada), folder yang perlu keputusan, impor yang melompati batas induk, dan kekurangan tiap induk. |
 | `rapikan_arsitektur` | prompt | Urutan kerja lengkap untuk assistant: baca aturan, periksa, minta persetujuan, pindahkan, perbaiki path, uji, periksa ulang. |
 
 Langkahnya:
@@ -103,7 +103,7 @@ Langkahnya:
 1. Hubungkan code assistant ke MCP Zul. Caranya ada di [Menghubungkan code assistant](../panduan/menghubungkan-code-assistant.md).
 2. Buka proyek yang akan dirapikan, lalu jalankan prompt `/mcp__zul__rapikan_arsitektur` di Claude Code, atau minta assistant memakai tool `check_layout`.
 3. Baca rencananya. Untuk setiap folder di bagian "Perlu keputusan", sebutkan induk tujuannya.
-4. Setujui rencana. Assistant menjalankan `git mv` satu per satu, sehingga riwayat file tetap terjaga.
+4. Setujui rencana. Assistant membuat folder tujuan yang belum ada, lalu memindahkan file satu per satu: `git mv` untuk file yang dilacak git, sehingga riwayatnya tetap terjaga, dan `mv` untuk yang belum dilacak.
 5. Assistant memperbarui path di Dockerfile, `docker-compose`, konfigurasi CI, dan README, lalu menjalankan test di setiap induk.
 6. Assistant memanggil `check_layout` lagi sampai hasilnya "Struktur sudah sesuai".
 
@@ -111,12 +111,12 @@ Sebuah folder yang berisi satu aplikasi utuh diganti namanya menjadi induknya. M
 
 ### Yang dibaca dan tidak dibaca
 
-`check_layout` membaca nama file dan folder, nama dependency di `package.json`, dan baris impor di file kode. Isi `.env` tidak pernah dibaca; hanya keberadaannya yang diperiksa. Symlink tidak diikuti, dan pemeriksaan berhenti di 4.000 file kode.
+`check_layout` membaca nama file dan folder, nama dependency di `package.json`, baris impor di file kode, dan daftar file yang dilacak git. Daftar itu dibaca dengan `git ls-files`, yang hanya membaca index git, dengan fsmonitor dimatikan supaya config repository yang diperiksa tidak bisa menjalankan program lain. Isi `.env` tidak pernah dibaca; hanya keberadaannya yang diperiksa. Symlink tidak diikuti, dan pemeriksaan berhenti di 4.000 file kode.
 
 ### Batas keamanan
 
-- **Folder yang boleh diperiksa.** Hanya folder di dalam folder kerja server, yaitu folder tempat code assistant dibuka, dan folder yang terdaftar di environment variable `ZUL_PROJECT_ROOTS`. Pisahkan beberapa folder dengan `;` di Windows atau `:` di Linux dan macOS. Root drive dan folder home ditolak, karena terlalu luas untuk satu proyek.
-- **Nama file adalah data, bukan perintah.** Nama file berasal dari folder yang diperiksa, yang bisa saja berasal dari repository orang lain. Nama yang berisi karakter selain huruf, angka, spasi, titik, minus, garis bawah, dan garis miring tidak dibuatkan perintah `git mv`; namanya ditampilkan dalam bentuk ber-escape (misalnya `\x24` untuk `$`) dan folder itu masuk "Perlu keputusan". Semua perintah memakai `git mv --`, supaya nama berawalan `-` tidak dibaca sebagai opsi.
+- **Folder yang boleh diperiksa.** Hanya folder di dalam folder kerja server, yaitu folder tempat code assistant dibuka, dan folder yang terdaftar di environment variable `ZUL_PROJECT_ROOTS`. Pisahkan beberapa folder dengan `;` di Windows atau `:` di Linux dan macOS. Root drive dan folder home ditolak, karena terlalu luas untuk satu proyek. Penolakan dikirim sebagai jawaban galat, bukan sebagai rencana kosong.
+- **Nama file adalah data, bukan perintah.** Nama file berasal dari folder yang diperiksa, yang bisa saja berasal dari repository orang lain. Nama yang berisi karakter selain huruf, angka, spasi, titik, minus, garis bawah, dan garis miring tidak dibuatkan perintah; namanya ditampilkan dalam bentuk ber-escape (misalnya `\x24` untuk `$`) dan folder itu masuk "Perlu keputusan". Titik dua, garis miring terbalik, dan tilde tetap tampil apa adanya, supaya path Windows seperti `C:\proyek\toko` terbaca, tetapi tidak pernah masuk ke perintah. Semua perintah memakai `--` (`git mv --` dan `mv --`), supaya nama berawalan `-` tidak dibaca sebagai opsi.
 
 ### Yang belum diperiksa
 

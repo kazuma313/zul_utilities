@@ -96,7 +96,7 @@ Untuk proyek aplikasi yang folder-foldernya belum tertata, prompt `rapikan_arsit
 /mcp__zul__rapikan_arsitektur
 ```
 
-Claude Code memeriksa folder dengan `check_layout`, menunjukkan rencana pemindahan lengkap dengan perintah `git mv`, dan bertanya untuk folder yang tujuannya belum jelas. Ia memindahkan file hanya setelah kamu setuju. Aturan strukturnya dijelaskan di [Struktur proyek berinduk](../konsep/struktur-proyek-berinduk.md).
+Claude Code memeriksa folder dengan `check_layout`, menunjukkan rencana pemindahan lengkap dengan perintahnya (`git mv` untuk file yang dilacak git, `mv` untuk yang belum), dan bertanya untuk folder yang tujuannya belum jelas. Ia memindahkan file hanya setelah kamu setuju. Aturan strukturnya dijelaskan di [Struktur proyek berinduk](../konsep/struktur-proyek-berinduk.md).
 
 ## Yang sudah kamu kerjakan
 

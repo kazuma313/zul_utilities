@@ -17,6 +17,9 @@ Cara pakai:
     server = build_server()
 
 Isinya: 13 tool baca-saja (lihat TOOLS), 5 resource Markdown, dan 5 prompt.
+Permintaan yang tidak bisa dijawab (knowledge.RequestError) sampai ke client
+sebagai jawaban galat, bukan sebagai hasil biasa: tool menjawab `isError`,
+dan resource yang tidak ada menjawab galat -32602.
 """
 
 from __future__ import annotations
@@ -80,9 +83,13 @@ def _source_resource(module: str) -> str:
     return knowledge.read_source(module)
 
 
+def _modules_resource() -> str:
+    return knowledge.list_modules()
+
+
 RESOURCES = [
     ("zul://conventions", knowledge.conventions, "conventions", "Aturan gaya Zul."),
-    ("zul://modules", knowledge.list_modules, "modules", "Daftar semua modul Zul."),
+    ("zul://modules", _modules_resource, "modules", "Daftar semua modul Zul."),
     ("zul://layout", layout.layout_rules, "layout", "Aturan struktur proyek berinduk."),
     (
         "zul://docs/{section}/{page}",
@@ -114,13 +121,16 @@ def _version() -> str:
         return ""
 
 
+FAILURES = (knowledge.RequestError,)
+
+
 def build_server():
     """MCP server Zul dengan semua tool, resource, dan prompt sudah terdaftar."""
     server = mcp_adapter.create_server("zul", INSTRUCTIONS, _version())
     for tool in TOOLS:
-        mcp_adapter.add_tool(server, tool)
+        mcp_adapter.add_tool(server, tool, failures=FAILURES)
     for uri, fn, name, description in RESOURCES:
-        mcp_adapter.add_resource(server, uri, fn, name, description)
+        mcp_adapter.add_resource(server, uri, fn, name, description, FAILURES)
     for prompt in PROMPTS:
         mcp_adapter.add_prompt(server, prompt, prompt.__name__)
     return server

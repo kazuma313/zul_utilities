@@ -7,7 +7,7 @@ Utility ini tidak memakai model AI. Rumus indikator dan jumlah candle-nya sama d
 > [!NOTE]
 > Chart dan indikatornya menggambarkan posisi harga, bukan saran beli atau jual.
 
-**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, komputermu bisa membuka `api.binance.com` atau `data-api.binance.vision`, dan matplotlib sudah ter-install. matplotlib ikut ter-install bersama extra `analysis` atau `all` milik Zul; jika belum ada, install dengan `uv pip install matplotlib`. Utility ini ada di `framework/agentic/utilities/crypto_chart/`.
+**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, komputermu bisa membuka `api.binance.com` atau `data-api.binance.vision`, dan matplotlib sudah ter-install. matplotlib ikut ter-install bersama extra `analysis` atau `all` milik Zul; jika belum ada, install dengan `uv pip install matplotlib`. Utility ini ada di `framework/agentic/utilities/crypto_chart/` dan tidak ikut paket yang di-install lewat `pip install zul`.
 
 ## Membuat chart dari terminal
 

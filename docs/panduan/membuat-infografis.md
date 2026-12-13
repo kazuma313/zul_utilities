@@ -6,7 +6,7 @@ Skill `infografis_satu_lembar` membuat infografis 4:5 (1080×1350, siap diunggah
 
 Gambar di atas dibuat dari `contoh/tanam_kota.json` di folder skill. Produknya, angkanya, dan sumbernya fiktif, dan gambarnya sendiri menyebut itu di bagian bawah.
 
-**Sebelum mulai:** kamu butuh [Node.js](https://nodejs.org) 18 atau lebih baru (periksa dengan `node --version`) dan kamu berada di root repository Zul. Skill ada di `framework/agentic/skills/infografis_satu_lembar/`. Tidak ada paket yang perlu di-install. PNG dan PDF butuh Edge, Chrome, atau Chromium. Tanpa itu, kamu tetap mendapat `infografis.html` yang bisa dibuka di peramban.
+**Sebelum mulai:** kamu butuh [Node.js](https://nodejs.org) 18 atau lebih baru (periksa dengan `node --version`) dan kamu berada di root repository Zul. Skill ada di `framework/agentic/skills/infografis_satu_lembar/` dan tidak ikut paket yang di-install lewat `pip install zul`. Tidak ada paket yang perlu di-install. PNG dan PDF butuh Edge, Chrome, atau Chromium. Tanpa itu, kamu tetap mendapat `infografis.html` yang bisa dibuka di peramban.
 
 ## Cara kerja
 

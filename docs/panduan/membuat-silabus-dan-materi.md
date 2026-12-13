@@ -7,7 +7,7 @@ Keduanya bisa dibuat dari sebuah topik, atau dari bahan milikmu sendiri: PDF, fo
 > [!WARNING]
 > Kode tidak bisa memeriksa apakah fakta di dalam materi benar, dan hanya bisa memeriksa hitungan yang ditulis lengkap. Dalam perbandingan model, kesalahan paling sering ada di angka dan di konsep yang tertukar. Baca angka di bab, kuis, dan latihan sebelum materi dipakai belajar. Rinciannya ada di [Model lokal untuk skill belajar](../konsep/model-lokal-untuk-skill-belajar.md).
 
-**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, dan Ollama berjalan dengan minimal satu model chat, misalnya `gemma3:4b` atau `qwen3:8b`. Kedua skill ada di `framework/agentic/skills/silabus_belajar/` dan `framework/agentic/skills/materi_belajar/`. Tidak ada package yang perlu di-install. Untuk membaca gambar dan PDF hasil scan, Ollama juga perlu `gemma3:4b` atau model vision lain.
+**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, dan Ollama berjalan dengan minimal satu model chat, misalnya `gemma3:4b` atau `qwen3:8b`. Kedua skill ada di `framework/agentic/skills/silabus_belajar/` dan `framework/agentic/skills/materi_belajar/`, dan tidak ikut paket yang di-install lewat `pip install zul`. Tidak ada package yang perlu di-install. Untuk membaca gambar dan PDF hasil scan, Ollama juga perlu `gemma3:4b` atau model vision lain.
 
 ## Membuat silabus dari terminal
 

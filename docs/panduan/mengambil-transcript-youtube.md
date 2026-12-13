@@ -4,7 +4,7 @@ Utility `youtube_transcript` mengambil transcript video YouTube beserta metadata
 
 Utility ini hanya mengambil caption yang sudah ada di YouTube. Video tanpa caption tidak punya transcript, karena utility ini tidak mengubah suara menjadi teks.
 
-**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, dan komputermu bisa membuka youtube.com. Utility ini ada di `framework/agentic/utilities/youtube_transcript/`.
+**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, dan komputermu bisa membuka youtube.com. Utility ini ada di `framework/agentic/utilities/youtube_transcript/` dan tidak ikut paket yang di-install lewat `pip install zul`.
 
 ## Instalasi kebutuhannya
 

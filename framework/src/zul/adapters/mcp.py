@@ -5,6 +5,9 @@ Gunanya:
     Satu-satunya file Zul yang mengimpor SDK MCP resmi (paket `mcp`, MIT).
     Fungsi Python biasa didaftarkan apa adanya: nama fungsi menjadi nama
     tool, docstring menjadi deskripsi, dan type hint menjadi skema argumen.
+    Exception yang disebut di `failures` sampai ke client sebagai jawaban
+    galat: tool menjawab `isError`, resource menjawab galat -32602. Prompt
+    yang tidak ada atau kurang argumen wajib juga dijawab -32602.
     Butuh extra mcp: `pip install "zul[mcp]"`.
 
 Cara pakai:
@@ -12,10 +15,12 @@ Cara pakai:
 
     def sapa(nama: str) -> str:
         \"\"\"Menyapa seseorang.\"\"\"
+        if not nama.strip():
+            raise ValueError("Tulis nama yang disapa.")
         return f"halo {nama}"
 
     server = mcp_adapter.create_server("contoh", instructions="Server contoh.")
-    mcp_adapter.add_tool(server, sapa)
+    mcp_adapter.add_tool(server, sapa, failures=(ValueError,))
     mcp_adapter.run_stdio(server)       # menunggu client lewat stdin/stdout
 
 Di SDK MCP versi 2, kelas FastMCP berganti nama menjadi MCPServer. Versi
@@ -25,39 +30,97 @@ SDK dikunci ke `>=2.3,<3` di pyproject.toml.
 from __future__ import annotations
 
 import asyncio
+import functools
 from collections.abc import Callable
 from typing import Any
 
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
-from mcp.types import ToolAnnotations
+from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
+from mcp.shared.exceptions import MCPError
+from mcp.types import INVALID_PARAMS, ToolAnnotations
 
 # --------------------------------------------------------------------------
 # Server
 # --------------------------------------------------------------------------
 
 
+class _CheckedPromptServer(MCPServer):
+    """MCPServer yang menjawab prompt yang tidak ada atau kurang argumen dengan -32602.
+
+    SDK mengubah semua kegagalan prompts/get menjadi ValueError, yang lewat
+    stdio dikirim dengan kode galat 0 dan traceback di stderr. Spesifikasi MCP
+    meminta -32602 (invalid params) untuk nama prompt yang tidak ada dan
+    argumen wajib yang belum diisi, jadi keduanya diperiksa di sini sebelum
+    SDK merender prompt-nya.
+    """
+
+    async def get_prompt(
+        self, name: str, arguments: dict[str, Any] | None = None, context: Any = None
+    ) -> Any:
+        prompts = {prompt.name: prompt for prompt in await self.list_prompts()}
+        if name not in prompts:
+            known = ", ".join(prompts) or "tidak ada"
+            raise MCPError(
+                INVALID_PARAMS, f"Prompt '{name}' tidak ada. Pilih: {known}."
+            )
+        given = arguments or {}
+        missing = [
+            argument.name
+            for argument in prompts[name].arguments or []
+            if argument.required and argument.name not in given
+        ]
+        if missing:
+            raise MCPError(
+                INVALID_PARAMS,
+                f"Argumen wajib prompt '{name}' belum diisi: {', '.join(missing)}.",
+            )
+        return await super().get_prompt(name, arguments, context)
+
+
 def create_server(name: str, instructions: str, version: str = "") -> Any:
     """MCP server kosong. Objek yang dikembalikan hanya untuk fungsi di file ini."""
-    return MCPServer(name, instructions=instructions, version=version)
+    return _CheckedPromptServer(name, instructions=instructions, version=version)
 
 
-def add_tool(server: Any, fn: Callable[..., Any], read_only: bool = True) -> None:
-    """Daftarkan fungsi sebagai tool; nama, deskripsi, dan argumennya dari fungsinya."""
+def add_tool(
+    server: Any,
+    fn: Callable[..., Any],
+    read_only: bool = True,
+    failures: tuple[type[Exception], ...] = (),
+) -> None:
+    """Daftarkan fungsi sebagai tool; nama, deskripsi, dan argumennya dari fungsinya.
+
+    Exception yang termasuk `failures` dijawab sebagai galat tool (`isError`)
+    dengan pesannya. Exception lain tetap dianggap crash oleh SDK, dan pesannya
+    tidak dikirim ke client.
+    """
     annotations = ToolAnnotations(readOnlyHint=read_only)
     server.add_tool(
-        fn, name=fn.__name__, description=_summary(fn), annotations=annotations
+        _failing_as(fn, failures, ToolError),
+        name=fn.__name__,
+        description=_summary(fn),
+        annotations=annotations,
     )
 
 
 def add_resource(
-    server: Any, uri: str, fn: Callable[..., str], name: str, description: str
+    server: Any,
+    uri: str,
+    fn: Callable[..., str],
+    name: str,
+    description: str,
+    failures: tuple[type[Exception], ...] = (),
 ) -> None:
-    """Daftarkan resource Markdown. URI boleh bertemplate, misalnya zul://docs/{page}."""
+    """Daftarkan resource Markdown. URI boleh bertemplate, misalnya zul://docs/{page}.
+
+    Exception yang termasuk `failures` dijawab sebagai resource yang tidak
+    ada (galat -32602) dengan pesannya, bukan sebagai isi resource.
+    """
     register = server.resource(
         uri, name=name, description=description, mime_type="text/markdown"
     )
-    register(fn)
+    register(_failing_as(fn, failures, ResourceNotFoundError))
 
 
 def add_prompt(server: Any, fn: Callable[..., str], name: str) -> None:
@@ -72,6 +135,29 @@ def run_stdio(server: Any) -> None:
 
 def _summary(fn: Callable[..., Any]) -> str:
     return (fn.__doc__ or "").strip()
+
+
+def _failing_as(
+    fn: Callable[..., Any],
+    failures: tuple[type[Exception], ...],
+    error: type[Exception],
+) -> Callable[..., Any]:
+    """`fn` yang melempar `error` dengan pesan yang sama untuk exception `failures`.
+
+    Signature dan docstring `fn` dipertahankan lewat functools.wraps, jadi
+    skema argumen yang dibuat SDK tidak berubah.
+    """
+    if not failures:
+        return fn
+
+    @functools.wraps(fn)
+    def call(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return fn(*args, **kwargs)
+        except failures as failure:
+            raise error(str(failure)) from failure
+
+    return call
 
 
 # --------------------------------------------------------------------------

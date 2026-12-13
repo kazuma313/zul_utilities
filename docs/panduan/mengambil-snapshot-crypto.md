@@ -7,7 +7,7 @@ Utility ini tidak memakai model AI. Semua angka dan pembacaannya dihitung oleh k
 > [!NOTE]
 > Pembacaan seperti `bullish` atau `overbought` hanya menggambarkan posisi indikator, bukan saran beli atau jual.
 
-**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, dan komputermu bisa membuka `api.binance.com` atau `data-api.binance.vision`. Utility ini ada di `framework/agentic/utilities/crypto_snapshot/`. Tidak ada package yang perlu di-install, karena skripnya hanya memakai standard library Python.
+**Sebelum mulai:** `uv` ter-install, kamu berada di root repository Zul, dan komputermu bisa membuka `api.binance.com` atau `data-api.binance.vision`. Utility ini ada di `framework/agentic/utilities/crypto_snapshot/` dan tidak ikut paket yang di-install lewat `pip install zul`. Tidak ada package yang perlu di-install, karena skripnya hanya memakai standard library Python.
 
 ## Mengambil snapshot dari terminal
 

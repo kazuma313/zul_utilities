@@ -6,10 +6,11 @@ Gunanya:
     `mobile`, dan `assets`. Modul ini menjelaskan aturannya dan memeriksa
     sebuah folder proyek terhadap aturan itu: file mana yang belum berada di
     induknya, impor yang melompati batas induk, dan induk yang kekurangan
-    README atau manifest. Hasilnya berupa rencana pemindahan dengan perintah
-    `git mv`. Modul ini hanya membaca; code assistant yang memindahkan file,
-    setelah kamu setuju. Aturan lengkapnya ada di halaman konsep Struktur
-    proyek berinduk. Hanya butuh library standar.
+    README atau manifest. Hasilnya berupa rencana pemindahan: `git mv` untuk
+    file yang dilacak git, `mv` untuk yang belum, didahului `mkdir` untuk
+    folder tujuan yang belum ada. Modul ini hanya membaca; code assistant
+    yang memindahkan file, setelah kamu setuju. Aturan lengkapnya ada di
+    halaman konsep Struktur proyek berinduk. Hanya butuh library standar.
 
 Cara pakai:
     from zul.assistant import layout
@@ -18,16 +19,18 @@ Cara pakai:
     print(layout.check_layout("C:/proyek/toko"))
 
 Yang dibaca:
-    Nama file dan folder, isi `package.json` (hanya nama dependency), dan
-    baris impor di file kode. Isi `.env` tidak pernah dibaca; hanya
-    keberadaannya yang diperiksa. Symlink tidak diikuti.
+    Nama file dan folder, isi `package.json` (hanya nama dependency), baris
+    impor di file kode, dan daftar file yang dilacak git (`git ls-files`).
+    Isi `.env` tidak pernah dibaca; hanya keberadaannya yang diperiksa.
+    Symlink tidak diikuti.
 
 Batasnya:
     Hanya folder di dalam folder kerja server, atau di dalam folder yang
     terdaftar di environment variable ZUL_PROJECT_ROOTS (dipisah `os.pathsep`),
-    yang diperiksa. Root drive dan folder home ditolak. Nama file dianggap
-    data tidak tepercaya: nama berkarakter khusus tidak dibuatkan perintah
-    `git mv` dan ditampilkan ber-escape.
+    yang diperiksa. Folder lain, root drive, folder home, dan folder yang tidak
+    ada ditolak dengan RequestError. Nama file dianggap data tidak tepercaya:
+    nama berkarakter khusus tidak dibuatkan perintah dan ditampilkan
+    ber-escape.
 """
 
 from __future__ import annotations
@@ -35,11 +38,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .knowledge import _pages
+from .knowledge import RequestError, _pages
 
 # --------------------------------------------------------------------------
 # Aturan Induk
@@ -156,13 +160,20 @@ PYTHON_IMPORT = re.compile(r"^\s*(?:from|import)\s+(backend|frontend|mobile)\b")
 # `git mv` dan ditampilkan ber-escape. Yang aman hanya huruf,
 # angka, spasi, titik, minus, garis bawah, dan garis miring.
 #
+# Untuk tampilan saja, titik dua, garis miring terbalik, dan tilde ikut
+# dibiarkan, supaya path Windows seperti C:\proyek tetap terbaca.
+# Ketiga karakter itu tidak pernah dipakai di dalam perintah.
+#
 # Folder yang boleh diperiksa dibatasi ke folder kerja server,
 # ditambah daftar di environment variable ZUL_PROJECT_ROOTS.
 #
 
 SAFE_TEXT = re.compile(r"[\w ./-]{1,200}")
+LABEL_CHARACTER = re.compile(r"[\w ./\\:~-]")
 MAX_LABEL = 80
+MAX_PATH_LABEL = 260
 ROOTS_ENV = "ZUL_PROJECT_ROOTS"
+GIT_TIMEOUT_SECONDS = 15
 
 
 def layout_rules() -> str:
@@ -317,14 +328,14 @@ def _is_safe(text: str) -> bool:
     return bool(SAFE_TEXT.fullmatch(text))
 
 
-def _label(text: str) -> str:
+def _label(text: str, limit: int = MAX_LABEL) -> str:
     """Nama untuk ditampilkan: nama asli jika aman, jika tidak versi ber-escape."""
     if _is_safe(text):
         return text
     parts = []
     for char in text:
         code = ord(char)
-        if SAFE_TEXT.fullmatch(char):
+        if LABEL_CHARACTER.fullmatch(char):
             parts.append(char)
         elif code < 0x100:
             parts.append(f"\\x{code:02x}")
@@ -332,7 +343,7 @@ def _label(text: str) -> str:
             parts.append(f"\\u{code:04x}")
         else:
             parts.append(f"\\U{code:08x}")
-    return "".join(parts)[:MAX_LABEL]
+    return "".join(parts)[:limit]
 
 
 def _quote(name: str) -> str:
@@ -362,7 +373,60 @@ def _target(root: Path, parent: str, entry: Path, group: list) -> str:
     return f"{parent}/{entry.name}"
 
 
-def _misplaced(root: Path) -> tuple[list[str], list[str]]:
+# --------------------------------------------------------------------------
+# Perintah Pemindahan
+# --------------------------------------------------------------------------
+#
+# `git mv` menolak file yang tidak dilacak git, dan baik `git
+# mv` maupun `mv` gagal jika folder tujuannya belum ada.
+# Karena itu rencana memakai `git mv` hanya untuk file
+# dan folder yang dilacak, `mv` untuk sisanya, dan
+# menyebut lebih dulu folder yang harus dibuat.
+#
+
+
+@dataclass
+class Plan:
+    """Rencana pemindahan: perintah per file, keputusan, dan folder yang dibuat."""
+
+    moves: list[str] = field(default_factory=list)
+    decisions: list[str] = field(default_factory=list)
+    folders: list[str] = field(default_factory=list)
+    in_git: bool = False
+
+
+def _tracked(root: Path) -> set[str] | None:
+    """Nama di root yang dilacak git, atau None jika root di luar repository git.
+
+    Folder dihitung dilacak jika berisi minimal satu file yang dilacak,
+    karena `git mv` memindahkan folder itu utuh. `git ls-files` hanya
+    membaca index, dan fsmonitor dimatikan supaya config repository yang
+    diperiksa tidak bisa menjalankan program lain.
+    """
+    command = ["git", "-c", "core.fsmonitor=false", "-C", str(root)]
+    try:
+        done = subprocess.run(
+            [*command, "ls-files", "-z"],
+            capture_output=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    paths = done.stdout.decode("utf-8", errors="replace").split("\0")
+    return {path.split("/", 1)[0] for path in paths if path}
+
+
+def _missing_folders(root: Path, target: str) -> list[str]:
+    """Folder di jalur `target` yang belum ada, dari yang paling luar."""
+    parts = target.split("/")[:-1]
+    folders = ["/".join(parts[: index + 1]) for index in range(len(parts))]
+    return [folder for folder in folders if not (root / folder).exists()]
+
+
+def _misplaced(root: Path) -> Plan:
     planned: dict[str, list[tuple[Path, Verdict]]] = {}
     decisions = []
     for entry in sorted(root.iterdir(), key=lambda path: path.name.lower()):
@@ -385,7 +449,8 @@ def _misplaced(root: Path) -> tuple[list[str], list[str]]:
             continue
         planned.setdefault(verdict.parent, []).append((entry, verdict))
 
-    moves = []
+    tracked = _tracked(root)
+    plan = Plan(decisions=decisions, in_git=tracked is not None)
     for parent in PARENTS:
         group = planned.get(parent, [])
         for entry, verdict in group:
@@ -396,11 +461,19 @@ def _misplaced(root: Path) -> tuple[list[str], list[str]]:
                     f"tetapi `{target}` sudah ada."
                 )
                 continue
-            moves.append(
-                f"`{entry.name}` termasuk {parent} ({verdict.reason()}).\n"
-                f"   `git mv -- {_quote(entry.name)} {_quote(target)}`"
-            )
-    return moves, decisions
+            for folder in _missing_folders(root, target):
+                if folder not in plan.folders:
+                    plan.folders.append(folder)
+            pair = f"{_quote(entry.name)} {_quote(target)}"
+            reason = f"`{entry.name}` termasuk {parent} ({verdict.reason()})."
+            if tracked is not None and entry.name in tracked:
+                plan.moves.append(f"{reason}\n   `git mv -- {pair}`")
+            elif tracked is not None:
+                note = "Belum dilacak git, jadi dipindahkan dengan `mv`."
+                plan.moves.append(f"{reason} {note}\n   `mv -- {pair}`")
+            else:
+                plan.moves.append(f"{reason}\n   `mv -- {pair}`")
+    return plan
 
 
 def _code_files(folder: Path):
@@ -511,19 +584,35 @@ def _allowed_roots() -> list[Path]:
 
 def _refusal(root: Path, requested: str) -> str | None:
     """Alasan menolak memeriksa folder ini, atau None jika boleh."""
+    shown = _label(requested, MAX_PATH_LABEL)
     if root == Path(root.anchor) or root == Path.home().resolve():
         return (
-            f"Folder `{_label(requested)}` terlalu luas untuk satu proyek. "
+            f"Folder `{shown}` terlalu luas untuk satu proyek. "
             "Pilih folder root proyeknya."
         )
     if any(root.is_relative_to(allowed) for allowed in _allowed_roots()):
         return None
     return (
-        f"Folder `{_label(requested)}` berada di luar folder kerja server. "
+        f"Folder `{shown}` berada di luar folder kerja server. "
         "Jalankan code assistant dari folder proyek itu, atau daftarkan folder "
         f"tersebut di environment variable {ROOTS_ENV} (pisahkan dengan "
         f"`{os.pathsep}`) sebelum server dinyalakan."
     )
+
+
+def _move_intro(plan: Plan) -> list[str]:
+    """Paragraf sebelum daftar pemindahan: catatan git dan folder yang dibuat."""
+    lines = []
+    if not plan.in_git:
+        lines += [
+            "Folder ini tidak berada di repository git, jadi perintahnya `mv`, "
+            "bukan `git mv`.",
+            "",
+        ]
+    if plan.folders:
+        commands = ", ".join(f"`mkdir {_quote(folder)}`" for folder in plan.folders)
+        lines += [f"Buat dulu folder tujuan yang belum ada, berurutan: {commands}.", ""]
+    return lines
 
 
 def _numbered(items: list[str]) -> list[str]:
@@ -537,10 +626,12 @@ def _numbered(items: list[str]) -> list[str]:
 def check_layout(path: str = ".") -> str:
     """Periksa folder proyek terhadap struktur backend, frontend, mobile, assets.
 
-    Mengembalikan rencana: file yang perlu dipindahkan beserta perintah
-    `git mv`, folder yang perlu keputusan, impor yang melompati batas induk,
-    dan kekurangan tiap induk. Tool ini tidak mengubah file apa pun; pindahkan
-    file hanya setelah pemilik proyek setuju, lalu panggil lagi sampai bersih.
+    Mengembalikan rencana: file yang perlu dipindahkan beserta perintahnya
+    (`git mv` untuk yang dilacak git, `mv` untuk yang belum, didahului
+    `mkdir` untuk folder tujuan yang belum ada), folder yang perlu keputusan,
+    impor yang melompati batas induk, dan kekurangan tiap induk. Tool ini
+    tidak mengubah file apa pun; pindahkan file hanya setelah pemilik proyek
+    setuju, lalu panggil lagi sampai bersih.
 
     Args:
         path: Folder root proyek, di dalam folder kerja server atau di dalam
@@ -549,9 +640,10 @@ def check_layout(path: str = ".") -> str:
     root = Path(path).expanduser().resolve()
     refusal = _refusal(root, path)
     if refusal:
-        return refusal
+        raise RequestError(refusal)
     if not root.is_dir():
-        return f"Folder `{_label(path)}` tidak ditemukan atau bukan folder."
+        shown = _label(path, MAX_PATH_LABEL)
+        raise RequestError(f"Folder `{shown}` tidak ditemukan atau bukan folder.")
 
     linked = [parent for parent in PARENTS if (root / parent).is_symlink()]
     present = [
@@ -560,7 +652,8 @@ def check_layout(path: str = ".") -> str:
         if (root / parent).is_dir() and parent not in linked
     ]
     absent = [parent for parent in PARENTS if parent not in present]
-    moves, decisions = _misplaced(root)
+    plan = _misplaced(root)
+    decisions = plan.decisions
     decisions += [f"`{parent}` adalah symlink; tidak diperiksa." for parent in linked]
     crossings = _crossings(root, present)
     missing = _missing(root, present)
@@ -574,16 +667,16 @@ def check_layout(path: str = ".") -> str:
         "",
     ]
     sections = (
-        ("Perlu dipindahkan", moves),
-        ("Perlu keputusan pemilik proyek", decisions),
-        ("Impor yang melompati batas induk", crossings),
-        ("Kekurangan di tiap induk", missing),
+        ("Perlu dipindahkan", plan.moves, _move_intro(plan)),
+        ("Perlu keputusan pemilik proyek", decisions, []),
+        ("Impor yang melompati batas induk", crossings, []),
+        ("Kekurangan di tiap induk", missing, []),
     )
     total = 0
-    for title, items in sections:
+    for title, items, intro in sections:
         if items:
             total += len(items)
-            lines += [f"## {title}", "", *_numbered(items), ""]
+            lines += [f"## {title}", "", *intro, *_numbered(items), ""]
     if not total:
         lines += ["Struktur sudah sesuai: tidak ada temuan.", ""]
     else:

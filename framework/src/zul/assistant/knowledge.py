@@ -9,12 +9,16 @@ Gunanya:
     mendaftarkan fungsi-fungsi ini sebagai tool, tetapi semuanya juga bisa
     dipanggil langsung tanpa MCP. Hanya butuh library standar.
 
+    Permintaan yang tidak bisa dijawab, misalnya modul yang tidak ada atau
+    kata kunci yang kosong, melempar RequestError. Pesannya menyebut apa
+    yang salah dan apa yang bisa dipanggil sebagai gantinya.
+
 Cara pakai:
     from zul.assistant import knowledge
 
-    print(knowledge.list_modules())
+    print(knowledge.list_modules(package="computer_vision"))
     print(knowledge.module_guide("zul.computer_vision.zones"))
-    print(knowledge.search_docs("garis penghitung"))
+    print(knowledge.search_docs("menghitung orang yang melewati garis"))
     print(knowledge.check_code(kode_python_baru))
 
 Kode dibaca dengan ast, bukan diimpor, jadi semua modul bisa dijelaskan
@@ -24,11 +28,15 @@ walaupun extra-nya belum ter-install.
 from __future__ import annotations
 
 import ast
+import math
 import re
 import sys
 import textwrap
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from difflib import get_close_matches
+from functools import cache, lru_cache
 from pathlib import Path
 
 from zul.adapters import EMBEDDED
@@ -38,7 +46,43 @@ from .comment_style import check_source, describe
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 DOC_SECTIONS = ("tutorial", "panduan", "referensi", "konsep")
 SITE_URL = "https://zulkit.my.id"
+SKILL_POOL_URL = (
+    "https://github.com/kazuma313/zul_utilities/tree/main/framework/agentic"
+)
 HEADING = re.compile(r"^#{1,6} ")
+MAX_RESULTS = 20
+
+
+class RequestError(Exception):
+    """Permintaan yang tidak bisa dijawab, dengan pesan cara memperbaikinya.
+
+    Dilempar untuk nama yang tidak ada (modul, fungsi, halaman, boilerplate,
+    atau file) dan argumen yang salah (kata kunci kosong, limit di bawah 1,
+    atau folder di luar jangkauan). MCP server Zul meneruskannya ke client
+    sebagai jawaban galat (`isError`), bukan sebagai hasil biasa.
+    """
+
+
+def _suggestion(wanted: str, names: list[str], short: Callable[[str], str]) -> str:
+    """Kalimat "Mungkin maksudnya" untuk sampai tiga nama yang mirip, atau kosong.
+
+    Nama dibandingkan lewat `short`, misalnya tanpa awalan `zul.` atau tanpa
+    bagian `panduan/`, supaya awalan yang sama tidak membuat nama yang jauh
+    berbeda terlihat mirip.
+    """
+    by_short: dict[str, list[str]] = {}
+    for name in names:
+        by_short.setdefault(short(name), []).append(name)
+    near = get_close_matches(short(wanted), by_short, n=3, cutoff=0.6)
+    found = [name for key in near for name in by_short[key]][:3]
+    return f" Mungkin maksudnya: {', '.join(found)}." if found else ""
+
+
+def _checked_limit(limit: int) -> int:
+    if limit < 1:
+        raise RequestError(f"limit harus 1 atau lebih, bukan {limit}.")
+    return min(limit, MAX_RESULTS)
+
 
 # --------------------------------------------------------------------------
 # Lokasi Kode Dan Dokumentasi
@@ -78,15 +122,16 @@ def _module_files() -> dict[str, Path]:
     return files
 
 
-def _resolve_module(module: str) -> tuple[str, Path] | str:
+def _resolve_module(module: str) -> tuple[str, Path]:
     files = _module_files()
     name = module.strip().removesuffix(".py").replace("/", ".")
     for candidate in (name, f"zul.{name}"):
         if candidate in files:
             return candidate, files[candidate]
-    near = get_close_matches(f"zul.{name.removeprefix('zul.')}", files, n=3)
-    hint = f" Mungkin maksudnya: {', '.join(near)}." if near else ""
-    return f"Modul '{module}' tidak ada di Zul.{hint} Lihat daftar di list_modules."
+    hint = _suggestion(name, list(files), lambda item: item.removeprefix("zul."))
+    raise RequestError(
+        f"Modul '{module}' tidak ada di Zul.{hint} Lihat daftar di list_modules."
+    )
 
 
 def _docstring(path: Path) -> str:
@@ -102,13 +147,16 @@ def _docstring(path: Path) -> str:
 # --------------------------------------------------------------------------
 
 
-def list_modules() -> str:
-    """Semua modul Zul per paket, dengan ringkasan isi dan extra yang dibutuhkan.
+@dataclass(frozen=True)
+class _ModuleRow:
+    group: str
+    name: str
+    summary: str
+    extras: tuple[str, ...]
 
-    Panggil ini lebih dulu untuk tahu fungsi apa yang sudah tersedia
-    sebelum menulis kode baru.
-    """
-    groups: dict[str, list[str]] = {}
+
+def _module_rows() -> list[_ModuleRow]:
+    rows = []
     for name, path in _module_files().items():
         doc = _docstring(path)
         summary = doc.strip().splitlines()[0] if doc.strip() else ""
@@ -116,12 +164,53 @@ def list_modules() -> str:
         parts = name.split(".")
         package = len(parts) > 1 and (PACKAGE_ROOT / parts[1]).is_dir()
         group = parts[1] if package else "zul"
-        row = f"| `{name}` | {summary} | {extra.group(1) if extra else '-'} |"
-        groups.setdefault(group, []).append(row)
+        extras = tuple(extra.group(1).split(",")) if extra else ()
+        rows.append(_ModuleRow(group, name, summary, extras))
+    return rows
+
+
+def list_modules(package: str = "", extra: str = "") -> str:
+    """Modul Zul per paket, dengan ringkasan isi dan extra yang dibutuhkan.
+
+    Panggil ini lebih dulu untuk tahu fungsi apa yang sudah tersedia
+    sebelum menulis kode baru. Daftar lengkapnya panjang; persempit dengan
+    `package`, misalnya `computer_vision`, atau `extra`, misalnya `vision`.
+    """
+    rows = _module_rows()
+    filters = []
+    if package.strip():
+        wanted = package.strip().removeprefix("zul.")
+        groups = list(dict.fromkeys(row.group for row in rows))
+        if wanted not in groups:
+            raise RequestError(
+                f"Paket '{package}' tidak ada di Zul. Pilih: {', '.join(groups)}."
+            )
+        rows = [row for row in rows if row.group == wanted]
+        filters.append(f"paket `{wanted}`")
+    if extra.strip():
+        wanted = extra.strip()
+        extras = sorted({name for row in _module_rows() for name in row.extras})
+        if wanted not in extras:
+            raise RequestError(
+                f"Extra '{extra}' tidak dipakai modul mana pun. "
+                f"Pilih: {', '.join(extras)}."
+            )
+        rows = [row for row in rows if wanted in row.extras]
+        filters.append(f"extra `{wanted}`")
+
     lines = ["# Modul Zul", ""]
-    for group, rows in groups.items():
+    if filters:
+        lines += [f"Hanya modul dengan {' dan '.join(filters)}.", ""]
+    if not rows:
+        lines.append("Tidak ada modul yang cocok dengan kedua syarat itu.")
+    groups: dict[str, list[str]] = {}
+    for row in rows:
+        extras = ",".join(row.extras) or "-"
+        line = f"| `{row.name}` | {row.summary} | {extras} |"
+        groups.setdefault(row.group, []).append(line)
+    for group, lines_of_group in groups.items():
         lines += [f"## {group}", "", "| Modul | Isi | Extra |", "|---|---|---|"]
-        lines += rows + [""]
+        lines += lines_of_group + [""]
     return "\n".join(lines)
 
 
@@ -131,10 +220,7 @@ def module_guide(module: str) -> str:
     `module` boleh ditulis lengkap atau tanpa awalan zul, misalnya
     `computer_vision.zones`.
     """
-    resolved = _resolve_module(module)
-    if isinstance(resolved, str):
-        return resolved
-    name, path = resolved
+    name, path = _resolve_module(module)
     tree = ast.parse(path.read_text(encoding="utf-8"))
     lines = [f"# {name}", "", ast.get_docstring(tree) or "(tanpa docstring)", ""]
     public = [
@@ -195,29 +281,70 @@ def _arguments(node: ast.FunctionDef | ast.AsyncFunctionDef, skip_self=False) ->
     return text
 
 
-def read_source(module: str) -> str:
-    """Seluruh source code satu modul Zul, untuk ditiru gaya dan polanya.
+DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
-    Cocok dibaca sebelum menulis modul baru yang mirip, misalnya
+
+def read_source(module: str, name: str = "") -> str:
+    """Source code satu modul Zul, untuk ditiru gaya dan polanya.
+
+    Tanpa `name`, seluruh file dikembalikan. Dengan `name`, hanya satu
+    fungsi atau kelas, atau satu method (`Kelas.method`), beserta nomor
+    barisnya. Cocok dibaca sebelum menulis modul baru yang mirip, misalnya
     `zul.computer_vision.zones` untuk alat hitung baru atau
     `zul.adapters.opencv` untuk adapter library baru.
     """
-    resolved = _resolve_module(module)
-    if isinstance(resolved, str):
-        return resolved
-    name, path = resolved
+    module_name, path = _resolve_module(module)
     relative = path.relative_to(PACKAGE_ROOT.parent).as_posix()
     body = path.read_text(encoding="utf-8")
-    return f"# {name}\n\nFile: `{relative}`\n\n```python\n{body}```\n"
+    if not name.strip():
+        return f"# {module_name}\n\nFile: `{relative}`\n\n```python\n{body}```\n"
+
+    tree = ast.parse(body)
+    node = _definition(tree, name.strip())
+    if node is None:
+        known = [item.name for item in tree.body if isinstance(item, DEFINITIONS)]
+        raise RequestError(
+            f"'{name}' tidak ada di {module_name}. Fungsi dan kelasnya: "
+            f"{', '.join(known) or 'tidak ada'}. Untuk method, tulis Kelas.method."
+        )
+    start = min([node.lineno] + [item.lineno for item in node.decorator_list])
+    end = node.end_lineno or node.lineno
+    segment = "\n".join(body.splitlines()[start - 1 : end])
+    return (
+        f"# {module_name}.{name.strip()}\n\n"
+        f"File: `{relative}`, baris {start}-{end}\n\n```python\n{segment}\n```\n"
+    )
+
+
+def _definition(tree: ast.Module, dotted: str) -> ast.AST | None:
+    """Fungsi atau kelas tingkat atas bernama `dotted`, atau method `Kelas.method`."""
+    scope: list[ast.stmt] = tree.body
+    found = None
+    for part in dotted.split("."):
+        found = next(
+            (
+                item
+                for item in scope
+                if isinstance(item, DEFINITIONS) and item.name == part
+            ),
+            None,
+        )
+        if found is None:
+            return None
+        scope = found.body if isinstance(found, ast.ClassDef) else []
+    return found
 
 
 # --------------------------------------------------------------------------
 # Dokumentasi
 # --------------------------------------------------------------------------
 #
-# Halaman dipotong per judul bagian. Pencarian menilai setiap bagian dari
-# jumlah kata kunci yang muncul di judul dan isinya, jadi hasil teratas
-# menunjuk langsung ke bagian yang menjawab, bukan ke seluruh halaman.
+# Halaman dipotong per judul bagian, lalu setiap bagian dinilai dengan BM25.
+# Kata yang jarang muncul bernilai lebih tinggi daripada kata yang ada di
+# mana-mana, dan bagian yang panjang tidak menang hanya karena panjang.
+# Kata di judul bagian dihitung tiga kali, nama dan judul halamannya
+# dua kali, jadi hasil teratas menunjuk ke bagian yang membahas
+# topik itu, bukan ke halaman yang paling banyak kata umumnya.
 #
 
 
@@ -289,49 +416,228 @@ def read_doc(page: str) -> str:
     name = page.strip().removesuffix(".md").removesuffix("/")
     if name in pages:
         return pages[name].read_text(encoding="utf-8")
-    near = get_close_matches(name, pages, n=3, cutoff=0.4)
-    hint = f" Mungkin maksudnya: {', '.join(near)}." if near else ""
-    return f"Halaman '{page}' tidak ada.{hint} Lihat daftar di list_docs."
+    hint = _suggestion(name, list(pages), lambda item: item.rsplit("/", 1)[-1])
+    raise RequestError(f"Halaman '{page}' tidak ada.{hint} Lihat daftar di list_docs.")
 
 
-def _terms(query: str) -> list[str]:
-    return [word for word in re.findall(r"\w+", query.lower()) if len(word) > 1]
+# --------------------------------------------------------------------------
+# Kata Kunci
+# --------------------------------------------------------------------------
+#
+# Kata umum seperti "yang", "di", dan "sebuah" dibuang dari kueri dan
+# isi, karena muncul di hampir setiap bagian. Imbuhan dilepas dengan
+# aturan sederhana, supaya "menghitung", "penghitung", dan "hitung"
+# menjadi kata yang sama. Aturannya kasar, tetapi dipakai sama
+# untuk kueri dan isi, jadi kata yang sama tetap bertemu.
+#
+
+STOPWORD_TEXT = """\
+yang di ke dari dan atau untuk dengan sebuah seorang satu ini itu pada dalam
+adalah akan juga saya kamu kita kami anda aku apa bagaimana kenapa mengapa
+berapa bisa dapat harus ada tidak bukan sudah belum masih lalu agar supaya oleh
+sebagai tentang secara para tiap setiap jika kalau saat ketika atas bawah antara
+hanya pun lebih sangat cara the a an of to in for and is are be or on with by
+"""
+STOPWORDS = frozenset(STOPWORD_TEXT.split())
+# Awalan panjang dicoba lebih dulu: "meng" sebelum "me".
+PREFIXES = (
+    "meng",
+    "meny",
+    "mem",
+    "men",
+    "me",
+    "peng",
+    "peny",
+    "pem",
+    "pen",
+    "per",
+    "pe",
+    "ber",
+    "ter",
+    "di",
+    "ke",
+    "se",
+)
+SUFFIXES = ("nya", "kan", "an", "i")
+HEADING_WEIGHT = 3
+PAGE_WEIGHT = 2
+SECTIONS_PER_PAGE = 2
+BM25_K1 = 1.2
+BM25_B = 0.75
 
 
-def _score(terms: list[str], heading: str, text: str) -> int:
-    heading, text = heading.lower(), text.lower()
-    return sum(text.count(term) + 3 * heading.count(term) for term in terms)
+@cache
+def _stem(word: str) -> str:
+    """Kata dasar kasar: satu akhiran, lalu satu awalan, dilepas dari kata panjang."""
+    if not word.isalpha() or len(word) <= 5:
+        return word
+    for suffix in SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 5:
+            word = word[: -len(suffix)]
+            break
+    for prefix in PREFIXES:
+        if word.startswith(prefix) and len(word) - len(prefix) >= 4:
+            return word[len(prefix) :]
+    return word
+
+
+def _words(text: str) -> list[str]:
+    return [
+        _stem(word)
+        for word in re.findall(r"\w+", text.lower())
+        if len(word) > 1 and word not in STOPWORDS
+    ]
+
+
+def _query_terms(query: str, example: str) -> list[str]:
+    terms = list(dict.fromkeys(_words(query)))
+    if not terms:
+        raise RequestError(
+            f"Tulis kata kunci yang spesifik, misalnya: {example}. Kata umum "
+            "seperti 'yang' dan 'di' tidak dihitung."
+        )
+    return terms
+
+
+@dataclass(frozen=True)
+class _Entry:
+    page: str
+    heading: str
+    text: str
+    counts: Counter[str]
+    length: int
+
+
+def _entry(page: str, heading: str, text: str, *fields: tuple[str, int]) -> _Entry:
+    """Satu kandidat hasil, dengan kata dari setiap bagiannya dikalikan bobotnya."""
+    counts: Counter[str] = Counter()
+    length = 0
+    for field_text, weight in fields:
+        words = _words(field_text)
+        for word in words:
+            counts[word] += weight
+        length += weight * len(words)
+    return _Entry(page, heading, text, counts, length)
+
+
+def _bm25(terms: list[str], entries: list[_Entry]) -> list[float]:
+    if not entries:
+        return []
+    total = len(entries)
+    average = sum(entry.length for entry in entries) / total or 1
+    documents = Counter(word for entry in entries for word in entry.counts)
+    scores = []
+    for entry in entries:
+        score = 0.0
+        for term in terms:
+            count = entry.counts.get(term, 0)
+            if not count:
+                continue
+            rarity = math.log(
+                1 + (total - documents[term] + 0.5) / (documents[term] + 0.5)
+            )
+            norm = BM25_K1 * (1 - BM25_B + BM25_B * entry.length / average)
+            score += rarity * count * (BM25_K1 + 1) / (count + norm)
+        scores.append(score)
+    return scores
+
+
+def _best(terms: list[str], entries: list[_Entry], limit: int) -> list[_Entry]:
+    """Kandidat terbaik, paling banyak SECTIONS_PER_PAGE dari halaman yang sama."""
+    scores = _bm25(terms, entries)
+    ranked = sorted(
+        (index for index, score in enumerate(scores) if score > 0),
+        key=lambda index: -scores[index],
+    )
+    chosen: list[_Entry] = []
+    used: Counter[str] = Counter()
+    for index in ranked:
+        entry = entries[index]
+        if used[entry.page] < SECTIONS_PER_PAGE:
+            used[entry.page] += 1
+            chosen.append(entry)
+        if len(chosen) == limit:
+            break
+    return chosen
+
+
+def _indexed_files() -> tuple[tuple[str, int], ...]:
+    files = [*_pages().values(), *_module_files().values()]
+    return tuple((str(path), path.stat().st_mtime_ns) for path in files)
+
+
+@lru_cache(maxsize=1)
+def _search_index(files: tuple[tuple[str, int], ...]) -> list[_Entry]:
+    """Kandidat search_docs: setiap bagian halaman dan setiap docstring modul.
+
+    `files` hanya kunci cache, berisi path dan waktu ubah setiap file, jadi
+    indeks dibangun ulang saat ada file yang berubah.
+    """
+    entries = []
+    titles: dict[str, str] = {}
+    for section in _sections():
+        title = titles.setdefault(section.page, section.heading)
+        page_words = section.page.rsplit("/", 1)[-1] + " " + title
+        entries.append(
+            _entry(
+                section.page,
+                section.heading,
+                section.text,
+                (section.text, 1),
+                (section.heading, HEADING_WEIGHT),
+                (page_words, PAGE_WEIGHT),
+            )
+        )
+    for name, path in _module_files().items():
+        doc = _docstring(path)
+        summary = doc.strip().splitlines()[0] if doc.strip() else ""
+        name_words = name.replace(".", " ").replace("_", " ")
+        entries.append(
+            _entry(
+                name,
+                "docstring modul",
+                doc,
+                (doc, 1),
+                (summary, HEADING_WEIGHT),
+                (name_words, PAGE_WEIGHT),
+            )
+        )
+    return entries
 
 
 def search_docs(query: str, limit: int = 8) -> str:
     """Cari bagian dokumentasi dan docstring modul yang paling cocok dengan kata kunci.
 
-    Mengembalikan bagian terbaik beserta halaman dan potongan isinya.
-    Baca halaman lengkapnya dengan read_doc.
+    `query` boleh berupa pertanyaan lengkap. Mengembalikan paling banyak
+    `limit` bagian (1 sampai 20), paling banyak dua dari halaman yang sama,
+    beserta potongan isinya. Baca halaman lengkapnya dengan read_doc.
     """
-    terms = _terms(query)
-    if not terms:
-        return "Tulis kata kunci pencarian, misalnya: garis penghitung."
-    candidates = [(s.page, s.heading, s.text) for s in _sections()]
-    for name, path in _module_files().items():
-        candidates.append((name, "docstring modul", _docstring(path)))
-    ranked = sorted(
-        ((_score(terms, heading, text), page, heading, text)
-         for page, heading, text in candidates),
-        key=lambda item: -item[0],
-    )  # fmt: skip
-    hits = [item for item in ranked if item[0] > 0][:limit]
+    count = _checked_limit(limit)
+    terms = _query_terms(query, "garis penghitung")
+    hits = _best(terms, _search_index(_indexed_files()), count)
     if not hits:
         return f"Tidak ada yang cocok dengan '{query}'. Coba kata kunci lain."
     lines = [f"# Hasil pencarian: {query}", ""]
-    for _, page, heading, text in hits:
-        lines += [f"## {page} > {heading}", "", _snippet(text, terms), ""]
+    if limit > MAX_RESULTS:
+        lines += [
+            f"Hanya {MAX_RESULTS} hasil teratas; limit paling besar {MAX_RESULTS}.",
+            "",
+        ]
+    for hit in hits:
+        lines += [f"## {hit.page} > {hit.heading}", "", _snippet(hit.text, terms), ""]
     return "\n".join(lines)
 
 
 def _snippet(text: str, terms: list[str], width: int = 400) -> str:
-    lowered = text.lower()
-    first = min((lowered.find(t) for t in terms if t in lowered), default=0)
+    wanted = set(terms)
+    first = next(
+        (
+            match.start()
+            for match in re.finditer(r"\w+", text)
+            if _stem(match.group().lower()) in wanted
+        ),
+        0,
+    )
     start = max(0, first - 120)
     snippet = text[start : start + width].strip()
     return ("…" if start else "") + snippet + ("…" if len(text) > start + width else "")
@@ -340,30 +646,32 @@ def _snippet(text: str, terms: list[str], width: int = 400) -> str:
 def find_examples(topic: str, limit: int = 5) -> str:
     """Contoh kode Python dari dokumentasi Zul yang cocok dengan sebuah topik.
 
-    Contoh berjudul file, misalnya `garis_penghitung.py`, dijalankan oleh
-    test Zul, jadi pasti berjalan dengan versi Zul ini.
+    Mengembalikan paling banyak `limit` contoh (1 sampai 20). Contoh berjudul
+    file, misalnya `garis_penghitung.py`, dijalankan oleh test Zul, jadi pasti
+    berjalan dengan versi Zul ini.
     """
-    terms = _terms(topic)
-    if not terms:
-        return "Tulis topik contoh, misalnya: heatmap."
+    count = _checked_limit(limit)
+    terms = _query_terms(topic, "heatmap")
     pattern = re.compile(r"^( *)```python([^\n]*)\n(.*?)^\1```", re.S | re.M)
-    ranked = []
+    entries = []
     for section in _sections():
         for _, title, code in pattern.findall(section.text):
-            context = section.heading + " " + title
-            score = _score(terms, context, code)
-            if score:
-                ranked.append((score, section, title.strip(), code))
-    ranked.sort(key=lambda item: -item[0])
-    if not ranked:
+            named = re.search(r'title="([^"]+)"', title)
+            label = f" ({named.group(1) if named else title.strip()})"
+            heading = section.heading + (label if title.strip() else "")
+            context = f"{section.heading} {title}"
+            entries.append(
+                _entry(
+                    section.page, heading, code, (code, 1), (context, HEADING_WEIGHT)
+                )
+            )
+    examples = _best(terms, entries, count)
+    if not examples:
         return f"Tidak ada contoh untuk '{topic}'. Coba search_docs."
     lines = [f"# Contoh kode: {topic}", ""]
-    for _, section, title, code in ranked[:limit]:
-        dedented = textwrap.dedent(code)
-        named = re.search(r'title="([^"]+)"', title)
-        label = f" ({named.group(1) if named else title})" if title else ""
-        lines += [f"## {section.page} > {section.heading}{label}", ""]
-        lines += ["```python", dedented.rstrip(), "```", ""]
+    for example in examples:
+        lines += [f"## {example.page} > {example.heading}", ""]
+        lines += ["```python", textwrap.dedent(example.text).rstrip(), "```", ""]
     return "\n".join(lines)
 
 
@@ -379,6 +687,14 @@ def find_examples(topic: str, limit: int = 5) -> str:
 SKIPPED_PROJECT_PARTS = {"__pycache__", ".venv", "outputs", "videos", "models"}
 READABLE_DOTFILES = {".gitignore", ".dockerignore"}
 FENCE_LANGUAGES = {".py": "python", ".yaml": "yaml", ".yml": "yaml", ".toml": "toml"}
+
+SKILL_POOL_NOTE = (
+    "Skill dan utility untuk agent, misalnya mind map, infografis, silabus, "
+    "transcript YouTube, dan harga pasar, tidak ikut paket ini. Semuanya ada di "
+    f"repository ({SKILL_POOL_URL}) dan dipakai dari checkout repository. "
+    "Cara memakainya ada di halaman panduan bagian Skill dan Utilities; "
+    "cari dengan search_docs."
+)
 
 
 def _projects() -> dict[str, Path]:
@@ -399,13 +715,20 @@ def list_projects() -> str:
     """
     projects = _projects()
     if not projects:
-        return f"Boilerplate Zul tidak ikut ter-install di sini. Lihat {SITE_URL}."
+        return (
+            f"Boilerplate Zul tidak ikut ter-install di sini. Lihat {SITE_URL}.\n\n"
+            f"{SKILL_POOL_NOTE}\n"
+        )
     lines = ["# Boilerplate Zul", ""]
     for name, folder in projects.items():
         lines.append(f"- `{name}`: {_first_paragraph(folder / 'README.md')}")
     lines += [
         "",
         "Baca dengan read_project(project), lalu read_project(project, path).",
+        "",
+        "## Skill pool",
+        "",
+        SKILL_POOL_NOTE,
     ]
     return "\n".join(lines) + "\n"
 
@@ -419,7 +742,9 @@ def read_project(project: str, path: str = "") -> str:
     projects = _projects()
     if project not in projects:
         known = ", ".join(projects) or "tidak ada"
-        return f"Boilerplate '{project}' tidak ada. Yang tersedia: {known}."
+        raise RequestError(
+            f"Boilerplate '{project}' tidak ada. Yang tersedia: {known}."
+        )
     folder = projects[project].resolve()
     if not path:
         files = [
@@ -437,7 +762,10 @@ def read_project(project: str, path: str = "") -> str:
         or not target.is_file()
         or not _readable(target.relative_to(folder).parts)
     ):
-        return f"File '{path}' tidak ada di boilerplate '{project}'."
+        raise RequestError(
+            f"File '{path}' tidak ada di boilerplate '{project}'. "
+            f"Daftar filenya ada di read_project('{project}')."
+        )
     language = FENCE_LANGUAGES.get(target.suffix, "")
     body = target.read_text(encoding="utf-8")
     return f"# {project}/{path}\n\n```{language}\n{body.rstrip()}\n```\n"
@@ -543,6 +871,17 @@ def _section_text(markdown: str, heading: str) -> str:
 # --------------------------------------------------------------------------
 # Memeriksa Kode Baru
 # --------------------------------------------------------------------------
+#
+# Setiap jawaban menyebut apa saja yang diperiksa. Tanpa itu, "tidak ada
+# masalah" untuk kode di luar Zul terbaca seolah docstring dan impornya
+# juga sudah lolos, padahal keduanya hanya diperiksa di dalam Zul.
+#
+
+ALWAYS_CHECKED = "sintaks dan paragraf komentar anak tangga"
+ZUL_CHECKED = (
+    "docstring modul (`Gunanya:` dan `Cara pakai:`) dan library pihak ketiga "
+    "yang diimpor di luar adapter"
+)
 
 
 def check_code(code: str, inside_zul: bool = True) -> str:
@@ -550,7 +889,8 @@ def check_code(code: str, inside_zul: bool = True) -> str:
 
     Yang diperiksa: sintaks, bentuk anak tangga paragraf komentar, dan
     untuk modul di dalam Zul (`inside_zul`), docstring modul serta
-    library pihak ketiga yang diimpor di luar adapter.
+    library pihak ketiga yang diimpor di luar adapter. Jawabannya selalu
+    menyebut apa saja yang diperiksa.
     """
     try:
         tree = ast.parse(code)
@@ -585,9 +925,17 @@ def check_code(code: str, inside_zul: bool = True) -> str:
                 f"hanya diimpor di adapter. {where}"
             )
 
+    if inside_zul:
+        checked = f"Diperiksa: {ALWAYS_CHECKED}, serta {ZUL_CHECKED}."
+    else:
+        checked = (
+            f"Diperiksa: {ALWAYS_CHECKED}. Pemeriksaan {ZUL_CHECKED} hanya "
+            "berjalan dengan inside_zul=true."
+        )
     if not problems:
-        return "Tidak ada masalah: kode ini mengikuti aturan Zul yang diperiksa."
-    return "\n\n".join(f"{index}. {text}" for index, text in enumerate(problems, 1))
+        return f"Tidak ada masalah. {checked}"
+    numbered = "\n\n".join(f"{index}. {text}" for index, text in enumerate(problems, 1))
+    return f"{numbered}\n\n{checked}"
 
 
 def _adapter_owners() -> dict[str, str]:
