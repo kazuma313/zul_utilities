@@ -95,6 +95,8 @@ Setiap blok di `isi` berisi tepat satu kunci:
 
 Untuk alur yang lebih besar dari 5 komponen, gambar diagramnya sendiri (misalnya SVG) dan pakai blok `gambar`.
 
+Grafik dan alur menyesuaikan lebar layar sendiri, dari ponsel 240 px sampai desktop, tanpa menyembunyikan label. Di layar sempit, label sumbu yang berdekatan pindah ke baris berikutnya. Karena itu, pakai label pendek di grafik garis bila artinya tetap jelas, misalnya `Jan` untuk `Januari`.
+
 ## Hasil skrip
 
 Setiap baris diawali `PERINGATAN`, `GAGAL`, `LOLOS`, atau `OK` diikuti path file. Kode keluar 0 berarti berhasil, 1 berarti isinya perlu diperbaiki atau PDF gagal dibuat, dan 2 berarti `report.json` tidak bisa dibaca. PDF dicari dari `CHROME_PATH`, lalu dari PATH, lalu dari lokasi instalasi Edge dan Chrome yang biasa.

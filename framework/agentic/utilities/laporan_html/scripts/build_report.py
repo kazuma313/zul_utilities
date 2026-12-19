@@ -8,10 +8,11 @@
 Urutan halamannya tetap, mengikuti cara laporan diminta di SKILL.md: judul yang
 berisi jawaban, kotak jawaban untuk pembaca umum, bagian bernomor, detail untuk
 tim teknis, lalu lampiran. Lampiran A selalu Istilah dan bagian terakhirnya
-selalu Referensi. Grafik digambar sebagai SVG beserta tabel datanya, alur
-sebagai kotak dan panah, dan gambar ditanam sebagai data URI, jadi hasilnya
-satu file yang bisa dikirim. Warnanya mengikuti mode terang atau gelap
-perangkat pembaca; PDF selalu memakai mode terang.
+selalu Referensi. Grafik dan alur disusun dari elemen HTML beserta tabel atau
+versi teksnya, jadi hurufnya tetap terbaca dari layar 240 px sampai desktop.
+Gambar ditanam sebagai data URI, jadi hasilnya satu file yang bisa dikirim.
+Warnanya mengikuti mode terang atau gelap perangkat pembaca; PDF selalu memakai
+mode terang.
 
 Hanya library standar Python. Kode keluar: 0 berhasil, 1 isi perlu diperbaiki
 atau PDF gagal dibuat, 2 report.json tidak bisa dibaca.
@@ -21,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import itertools
 import json
 import math
 import os
@@ -486,7 +486,6 @@ def render_report(report: dict, folder: Path) -> str:
     errors, _ = check_report(report, folder)
     if errors:
         raise ReportError(errors)
-    ids = itertools.count(1)
     parts = [
         '<!doctype html><html lang="id"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -496,7 +495,7 @@ def render_report(report: dict, folder: Path) -> str:
         _answer(report["jawaban"]),
     ]
     for number, section in enumerate(report["bagian"], 1):
-        parts.append(_section(f"{number}. {section['judul']}", section, folder, ids))
+        parts.append(_section(f"{number}. {section['judul']}", section, folder))
     details = report.get("detail") or []
     if details:
         parts.append(
@@ -504,9 +503,9 @@ def render_report(report: dict, folder: Path) -> str:
         )
         for number, section in enumerate(details, 1):
             parts.append(
-                _section(f"Detail {number}. {section['judul']}", section, folder, ids)
+                _section(f"Detail {number}. {section['judul']}", section, folder)
             )
-    parts.append(_appendix(report, folder, ids))
+    parts.append(_appendix(report, folder))
     parts.append(
         '<p class="meta foot">Halaman ini dibangun dari <code>report.json</code> '
         "dengan <code>build_report.py</code>.</p>"
@@ -551,11 +550,13 @@ def _answer(answer: dict) -> str:
     return f'<div class="answer"><p class="big">{_inline(answer["utama"])}</p>{items}</div>'
 
 
-def _section(title: str, section: dict, folder: Path, ids) -> str:
-    return f"<section><h2>{escape(title)}</h2>{_blocks(section['isi'], folder, ids)}</section>"
+def _section(title: str, section: dict, folder: Path) -> str:
+    return (
+        f"<section><h2>{escape(title)}</h2>{_blocks(section['isi'], folder)}</section>"
+    )
 
 
-def _blocks(blocks: list, folder: Path, ids) -> str:
+def _blocks(blocks: list, folder: Path) -> str:
     html = []
     for block in blocks:
         kind = _kind(block)
@@ -573,13 +574,13 @@ def _blocks(blocks: list, folder: Path, ids) -> str:
         elif kind == "grafik":
             html.append(_chart(value))
         elif kind == "alur":
-            html.append(_flow(value, next(ids)))
+            html.append(_flow(value))
         else:
             html.append(_image(value, folder))
     return "\n".join(html)
 
 
-def _appendix(report: dict, folder: Path, ids) -> str:
+def _appendix(report: dict, folder: Path) -> str:
     letters = iter(string.ascii_uppercase)
     items = []
     if report.get("istilah"):
@@ -590,9 +591,7 @@ def _appendix(report: dict, folder: Path, ids) -> str:
         table = f'<div class="wrap"><table><tr><th>Istilah</th><th>Arti</th></tr>{rows}</table></div>'
         items.append((next(letters), "Istilah", table))
     for section in report.get("lampiran") or []:
-        items.append(
-            (next(letters), section["judul"], _blocks(section["isi"], folder, ids))
-        )
+        items.append((next(letters), section["judul"], _blocks(section["isi"], folder)))
     if report.get("referensi"):
         rows = "".join(_reference(item) for item in report["referensi"])
         items.append((next(letters), "Referensi", f"<ul>{rows}</ul>"))
@@ -695,13 +694,34 @@ def _table(table: dict) -> str:
 # selalu abu-abu. Keempatnya sudah diperiksa jaraknya untuk pembaca
 # buta warna (protan, deutan, tritan) di mode terang dan gelap.
 #
-# Teks memakai warna teks, bukan warna seri, dan setiap grafik
-# punya tabel datanya di bawahnya. Lebar SVG kira-kira sama
-# dengan lebar isi halaman, jadi ukuran hurufnya tetap.
+# Teks memakai warna teks, bukan warna seri, dan setiap grafik punya tabel
+# datanya di bawahnya. Grafik disusun dari elemen HTML yang diletakkan
+# dengan persen, jadi ukuran hurufnya sama di layar 240 px dan di
+# layar desktop. SVG hanya dipakai untuk garis di grafik garis.
+#
+# Saat isi figure lebih sempit dari 30rem, susunan grafik berganti
+# lewat container query. Label batang naik ke atas batangnya,
+# nama di ujung garis pindah ke bawah grafik, dan label
+# nilai yang terlalu panjang turun ke bawah batangnya.
+#
+# Label sumbu tidak pernah disembunyikan. Di setiap rentang lebar, label
+# yang akan menabrak label sebelumnya pindah ke baris berikutnya, dan
+# lebarnya dibatasi oleh jarak ke tetangganya di baris yang sama.
+#
+# TEXT_PX dan BOLD_PX adalah perkiraan lebar satu huruf 11 px dan satu huruf
+# 12,5 px. FIGURE_PX berisi lebar isi figure terkecil di rentang 40rem,
+# 30rem, 20rem, dan di layar 240 px. Browser tetap menghitung ukuran
+# yang sebenarnya; angka ini hanya dipakai untuk memilih susunan.
 #
 
-CHART_WIDTH = 1000
-CHAR_WIDTH = 7
+TEXT_PX = 6.5
+BOLD_PX = 8
+FIGURE_PX = (640, 480, 320, 170)
+AXIS_GAP_PX = 4
+UPRIGHT_PX = 15
+VALUE_SHARE = 0.4
+PLOT_PX = 260
+END_LINE_PX = 18
 
 
 def _series_classes(series: list[dict]) -> list[str]:
@@ -729,17 +749,100 @@ def _tip(name: str, label: str, value, unit: str, single: bool) -> str:
     return f"{label}: {shown}" if single else f"{name}\n{label}: {shown}"
 
 
-def _hit(tip: str, body: str) -> str:
+def _hit(tip: str, body: str, style: str = "", negative: bool = False) -> str:
     label = tip.replace("\n", ", ")
+    css = f' style="{style}"' if style else ""
+    kind = "hit neg" if negative else "hit"
     return (
-        f'<g class="hit" tabindex="0" data-tip="{escape(tip)}" aria-label="{escape(label)}">'
-        f"{body}</g>"
+        f'<span class="{kind}" tabindex="0"{css} data-tip="{escape(tip)}" '
+        f'aria-label="{escape(label)}">{body}</span>'
     )
+
+
+def _room(chars: int) -> str:
+    return f"calc({chars + 1}ch + 6px)" if chars else "0px"
+
+
+def _room_px(chars: int) -> float:
+    return (chars + 1) * TEXT_PX + 6 if chars else 0
+
+
+def _axis(items: list[tuple[float, str]], plots: list[float]) -> str:
+    """Label sumbu di posisi persennya. Setiap label digeser sebanding dengan
+    posisinya, jadi label di 0% rata kiri, label di 100% rata kanan, dan semua
+    label tetap di dalam grafik.
+
+    `plots` berisi perkiraan lebar sumbu dalam px saat isi figure selebar setiap
+    angka di FIGURE_PX. Untuk setiap rentang, baris label ditulis ke --r, --rl,
+    --rm, dan --rs, dan lebar maksimumnya ke --w, --wl, --wm, dan --ws. Jika
+    label tegak dipakai di sebuah rentang, sumbunya mendapat kelas v, vl, vm,
+    atau vs.
+    """
+    fractions = [position / 100 for position, _ in items]
+    widths = [len(text) * TEXT_PX + AXIS_GAP_PX for _, text in items]
+    layouts = [_axis_layout(fractions, widths, plot) for plot in plots]
+    suffixes = ("", "l", "m", "s")
+    spans = []
+    for k, (position, text) in enumerate(items):
+        style = f"--p:{position:.2f}%"
+        for suffix, (rows, rooms, _) in zip(suffixes, layouts):
+            style += f";--r{suffix}:{rows[k]};--w{suffix}:{rooms[k]:.2f}%"
+        spans.append(f'<span class="at" style="{style}">{escape(text)}</span>')
+    upright = "".join(
+        f" v{suffix}" for suffix, (_, _, vertical) in zip(suffixes, layouts) if vertical
+    )
+    return f'<div class="ax{upright}">{"".join(spans)}</div>'
+
+
+def _axis_layout(
+    fractions: list[float], widths: list[float], plot: float
+) -> tuple[list[int], list[float], bool]:
+    """Baris setiap label, lebar maksimumnya dalam persen sumbu, dan apakah
+    labelnya ditulis tegak, jika sumbu selebar `plot` px.
+
+    Lebar maksimum sebuah label adalah bagiannya dari jarak ke tetangga di
+    baris yang sama, sebanding dengan lebar perkiraannya. Batas ini tetap
+    mencegah tabrakan walaupun huruf aslinya lebih lebar. Jika label butuh tiga
+    baris atau lebih tetapi muat dalam satu baris saat ditulis tegak, label
+    ditulis tegak. Label tegak selebar UPRIGHT_PX, yaitu tinggi satu baris
+    huruf 11 px ditambah jarak antarlabel.
+    """
+    rows = _rows(fractions, widths, plot)
+    count = len(widths)
+    if max(rows) >= 3 and max(_rows(fractions, [UPRIGHT_PX] * count, plot)) == 1:
+        return [1] * count, [100.0] * count, True
+    rooms = [100.0] * count
+    for i, row in enumerate(rows):
+        j = next((j for j in range(i + 1, len(rows)) if rows[j] == row), None)
+        if j is None:
+            continue
+        reach = (1 - fractions[i]) * widths[i] + fractions[j] * widths[j]
+        share = (fractions[j] - fractions[i]) / reach * 100
+        rooms[i] = min(rooms[i], share * widths[i])
+        rooms[j] = min(rooms[j], share * widths[j])
+    return rows, rooms, False
+
+
+def _rows(fractions: list[float], widths: list[float], plot: float) -> list[int]:
+    """Nomor baris setiap label: baris pertama yang tidak bertabrakan dengannya
+    jika sumbu selebar `plot` px. Label yang digeser sebanding dengan posisinya
+    mulai di posisi * (plot - lebar).
+    """
+    ends: list[float] = []
+    rows = []
+    for fraction, width in zip(fractions, widths):
+        left = fraction * (plot - width)
+        row = next((r for r, end in enumerate(ends) if end <= left), len(ends))
+        if row == len(ends):
+            ends.append(0.0)
+        ends[row] = left + width
+        rows.append(row + 1)
+    return rows
 
 
 def _chart(chart: dict) -> str:
     classes = _series_classes(chart["seri"])
-    svg = (
+    body = (
         _bar_chart(chart, classes)
         if chart["jenis"] == "batang"
         else _line_chart(chart, classes)
@@ -774,17 +877,7 @@ def _chart(chart: dict) -> str:
         f'<details><summary>Lihat tabel</summary><div class="wrap"><table>'
         f"<tr>{head}</tr>{rows}</table></div></details>"
     )
-    return f"<figure><figcaption>{caption}</figcaption>{legend}{svg}{table}</figure>"
-
-
-def _bar_path(x0: float, x1: float, y: float, height: float, radius: float = 4) -> str:
-    r = min(radius, height / 2, abs(x1 - x0))
-    top, bottom = y, y + height
-    turn = -r if x1 >= x0 else r
-    return (
-        f"M{x0:.1f},{top:.1f}H{x1 + turn:.1f}Q{x1:.1f},{top:.1f} {x1:.1f},{top + r:.1f}"
-        f"V{bottom - r:.1f}Q{x1:.1f},{bottom:.1f} {x1 + turn:.1f},{bottom:.1f}H{x0:.1f}Z"
-    )
+    return f"<figure><figcaption>{caption}</figcaption>{legend}{body}{table}</figure>"
 
 
 def _bar_chart(chart: dict, classes: list[str]) -> str:
@@ -794,58 +887,50 @@ def _bar_chart(chart: dict, classes: list[str]) -> str:
     values = [v for item in series for v in item["nilai"] if v is not None]
     ticks = _ticks(min(0, min(values)), max(0, max(values)))
     low, high = ticks[0], ticks[-1]
-    left = min(260, 16 + CHAR_WIDTH * max(len(label) for label in labels))
-    right = 16 + CHAR_WIDTH * max(len(_with_unit(value, unit)) for value in values)
-    plot = CHART_WIDTH - left - right
-    bar = 18 if single else 14
-    gap, pad, top = 2, 8, 6
-    row = len(series) * bar + (len(series) - 1) * gap + 2 * pad
-    plot_height = len(labels) * row
-    height = top + plot_height + (40 if unit else 26)
 
     def x(value: float) -> float:
-        return left + (value - low) / (high - low) * plot
+        return (value - low) / (high - low) * 100
 
-    parts = [
-        f'<svg class="chart" viewBox="0 0 {CHART_WIDTH} {height}" role="group" '
-        f'aria-label="{escape(chart["judul"])}">'
-    ]
-    for tick in ticks:
-        style = "axis" if tick == 0 else "grid"
-        parts.append(
-            f'<line class="{style}" x1="{x(tick):.1f}" x2="{x(tick):.1f}" y1="{top}" '
-            f'y2="{top + plot_height}"/><text class="tick" x="{x(tick):.1f}" '
-            f'y="{top + plot_height + 16}" text-anchor="middle">{_number(tick)}</text>'
-        )
-    if unit:
-        parts.append(
-            f'<text class="tick" x="{left + plot}" y="{top + plot_height + 32}" '
-            f'text-anchor="end">{escape(unit)}</text>'
-        )
+    left = max((len(_with_unit(v, unit)) for v in values if v < 0), default=0)
+    right = max((len(_with_unit(v, unit)) for v in values if v >= 0), default=0)
+    style = (
+        f"--lroom:{_room(left)};--rroom:{_room(right)};--z:{x(0) / 100:.4f};"
+        f"--n:{len(ticks) - 1};--bh:{18 if single else 14}px"
+    )
+    rows = []
     for i, label in enumerate(labels):
-        row_top = top + i * row
-        parts.append(
-            f'<text class="lab" x="{left - 8}" y="{row_top + row / 2:.1f}" '
-            f'text-anchor="end" dominant-baseline="middle">{escape(label)}</text>'
-        )
-        for k, (item, cls) in enumerate(zip(series, classes)):
+        bars = []
+        for item, cls in zip(series, classes):
             value = item["nilai"][i]
-            y = row_top + pad + k * (bar + gap)
-            body = f'<rect class="pad" x="{left}" y="{y - 1}" width="{plot}" height="{bar + 2}"/>'
-            if value is not None:
-                end = x(value)
-                body += (
-                    f'<path class="m bar c-{cls}" d="{_bar_path(x(0), end, y, bar)}"/>'
-                )
-                anchor, shift = ("start", 6) if value >= 0 else ("end", -6)
-                body += (
-                    f'<text class="val" x="{end + shift:.1f}" y="{y + bar / 2:.1f}" '
-                    f'text-anchor="{anchor}" dominant-baseline="middle">'
-                    f"{escape(_with_unit(value, unit))}</text>"
-                )
-            parts.append(_hit(_tip(item["nama"], label, value, unit, single), body))
-    parts.append("</svg>")
-    return "".join(parts)
+            tip = _tip(item["nama"], label, value, unit, single)
+            if value is None:
+                bars.append(_hit(tip, ""))
+                continue
+            start, end = sorted((x(0), x(value)))
+            body = (
+                f'<span class="m bar c-{cls}"></span>'
+                f'<span class="val">{escape(_with_unit(value, unit))}</span>'
+            )
+            bars.append(_hit(tip, body, f"--a:{start:.2f}%;--b:{end:.2f}%", value < 0))
+        rows.append(
+            f'<span class="lab">{escape(label)}</span>'
+            f'<span class="track">{"".join(bars)}</span>'
+        )
+    rooms = _room_px(left) + _room_px(right)
+    below = [rooms > VALUE_SHARE * figure for figure in FIGURE_PX[2:]]
+    kind = "bars vb-md" if below[0] else "bars vb-sm" if below[1] else "bars"
+    names = max(map(len, labels)) * BOLD_PX + 8
+    plots = [figure - min(names, 0.4 * figure) - rooms for figure in FIGURE_PX[:2]]
+    plots += [
+        figure - (0 if moved else rooms) for figure, moved in zip(FIGURE_PX[2:], below)
+    ]
+    axis = _axis([(x(tick), _number(tick)) for tick in ticks], plots)
+    if unit:
+        axis += f'<span class="unit">{escape(unit)}</span>'
+    return (
+        f'<div class="{kind}" role="group" aria-label="{escape(chart["judul"])}" '
+        f'style="{style}">{"".join(rows)}{axis}</div>'
+    )
 
 
 def _line_chart(chart: dict, classes: list[str]) -> str:
@@ -858,78 +943,77 @@ def _line_chart(chart: dict, classes: list[str]) -> str:
         low = 0
     ticks = _ticks(low, high)
     low, high = ticks[0], ticks[-1]
-    names = [] if single else [item["nama"] for item in series]
-    right = min(240, 24 + CHAR_WIDTH * max(map(len, names), default=0))
-    left, top, plot_height = 56, 14, 280
-    plot = CHART_WIDTH - left - right
-    height = top + plot_height + (44 if unit else 30)
-    step = plot / (len(labels) - 1)
+    last = len(labels) - 1
     every = math.ceil(len(labels) / 10)
 
     def x(index: int) -> float:
-        return left + index * step
+        return index / last * 100
 
     def y(value: float) -> float:
-        return top + plot_height - (value - low) / (high - low) * plot_height
+        return (high - value) / (high - low) * 100
 
-    parts = [
-        f'<svg class="chart" viewBox="0 0 {CHART_WIDTH} {height}" role="group" '
-        f'aria-label="{escape(chart["judul"])}">'
-    ]
-    for tick in ticks:
-        parts.append(
-            f'<line class="grid" x1="{left}" x2="{left + plot}" y1="{y(tick):.1f}" '
-            f'y2="{y(tick):.1f}"/><text class="tick" x="{left - 8}" y="{y(tick):.1f}" '
-            f'text-anchor="end" dominant-baseline="middle">{_number(tick)}</text>'
-        )
-    parts.append(
-        f'<line class="axis" x1="{left}" x2="{left + plot}" y1="{top + plot_height}" '
-        f'y2="{top + plot_height}"/>'
+    numbers = [_number(tick) for tick in ticks]
+    scale = "".join(
+        f'<span class="yt" style="--y:{y(tick):.2f}%">{text}</span>'
+        for tick, text in zip(ticks, numbers)
     )
-    for i, label in enumerate(labels):
-        if i % every == 0 or i == len(labels) - 1:
-            parts.append(
-                f'<text class="tick" x="{x(i):.1f}" y="{top + plot_height + 18}" '
-                f'text-anchor="middle">{escape(label)}</text>'
-            )
-    if unit:
-        parts.append(
-            f'<text class="tick" x="{left - 8}" y="{top + plot_height + 36}" '
-            f'text-anchor="end">{escape(unit)}</text>'
-        )
-    ends = []
+    grid = "".join(
+        f'<line class="grid" x1="0" x2="100" y1="{y(tick):.2f}" y2="{y(tick):.2f}"/>'
+        for tick in ticks
+    )
+    grid += '<line class="axis" x1="0" x2="100" y1="100" y2="100"/>'
+    paths, dots, ends = [], [], []
     for item, cls in zip(series, classes):
-        points = [(x(i), y(v)) for i, v in enumerate(item["nilai"]) if v is not None]
         path, previous = [], None
         for i, value in enumerate(item["nilai"]):
             if value is None:
                 previous = None
                 continue
             path.append(
-                f"{'L' if previous is not None else 'M'}{x(i):.1f},{y(value):.1f}"
+                f"{'L' if previous is not None else 'M'}{x(i):.2f},{y(value):.2f}"
             )
             previous = i
-        parts.append(f'<path class="ln c-{cls}" d="{"".join(path)}"/>')
-        for i, value in enumerate(item["nilai"]):
-            if value is None:
-                continue
-            body = (
-                f'<circle class="pad" cx="{x(i):.1f}" cy="{y(value):.1f}" r="12"/>'
-                f'<circle class="m dot c-{cls}" cx="{x(i):.1f}" cy="{y(value):.1f}" r="4"/>'
+            dots.append(
+                _hit(
+                    _tip(item["nama"], labels[i], value, unit, single),
+                    f'<span class="m dot c-{cls}"></span>',
+                    f"--x:{x(i):.2f}%;--y:{y(value):.2f}%",
+                )
             )
-            parts.append(_hit(_tip(item["nama"], labels[i], value, unit, single), body))
-        ends.append([points[-1][0], points[-1][1], item["nama"]])
+        paths.append(f'<path class="ln c-{cls}" d="{"".join(path)}"/>')
+        end = next(v for v in reversed(item["nilai"]) if v is not None)
+        ends.append((y(end) / 100 * PLOT_PX, item["nama"], cls))
+    names = ""
     if not single:
-        ends.sort(key=lambda end: end[1])
-        for previous, current in zip(ends, ends[1:]):
-            current[1] = max(current[1], previous[1] + 14)
-        for end_x, end_y, name in ends:
-            parts.append(
-                f'<text class="lab" x="{end_x + 10:.1f}" y="{end_y:.1f}" '
-                f'dominant-baseline="middle">{escape(name)}</text>'
+        bottom = None
+        for center, name, cls in sorted(ends):
+            top = center - END_LINE_PX / 2
+            margin = top if bottom is None else max(0, top - bottom)
+            bottom = (top if bottom is None else bottom + margin) + END_LINE_PX
+            names += (
+                f'<span class="end" style="--m:{margin:.1f}px">'
+                f'<span class="sw sw-{cls}"></span>{escape(name)}</span>'
             )
-    parts.append("</svg>")
-    return "".join(parts)
+        names = f'<div class="ends">{names}</div>'
+    shown = [i for i in range(len(labels)) if i % every == 0 or i == last]
+    scale_px = max(map(len, numbers)) * TEXT_PX + 8
+    ends_px = 0 if single else max(len(item["nama"]) for item in series) * BOLD_PX + 10
+    plots = [
+        figure - scale_px - min(ends_px, 0.35 * figure) for figure in FIGURE_PX[:2]
+    ]
+    plots += [figure - scale_px for figure in FIGURE_PX[2:]]
+    axis = _axis([(x(i), labels[i]) for i in shown], plots)
+    if unit:
+        axis += f'<span class="unit">{escape(unit)}</span>'
+    svg = (
+        '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'
+        f'{grid}{"".join(paths)}</svg>'
+    )
+    return (
+        f'<div class="lines" role="group" aria-label="{escape(chart["judul"])}" '
+        f'style="--yw:{max(map(len, numbers))}ch"><div class="ylab">{scale}</div>'
+        f'<div class="plot">{svg}{"".join(dots)}</div>{names}{axis}</div>'
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -941,76 +1025,48 @@ def _line_chart(chart: dict, classes: list[str]) -> str:
 # kotak bertanda "berubah" bergaris biru. Kata tandanya ikut ditulis di
 # kotak itu. Versi teksnya ada di bawah diagram untuk pembaca layar.
 #
+# Lebar satu baris alur diperkirakan dari kata terpanjang di setiap kotak
+# dan panah, lalu dikirim ke CSS sebagai --measure. Jika isi figure
+# lebih sempit dari perkiraan itu, kotak disusun dari atas ke
+# bawah dan panah di antaranya berbalik menunjuk ke bawah.
+#
 
-FLOW_BOX_WIDTH = 160
-FLOW_GAP = 96
-FLOW_LINE_CHARS = 22
-
-
-def _wrap(text: str, width: int) -> list[str]:
-    lines: list[str] = []
-    for word in text.split():
-        if lines and len(lines[-1]) + 1 + len(word) <= width:
-            lines[-1] += f" {word}"
-        else:
-            lines.append(word)
-    return lines
+FLOW_BOX_PX = 112
+FLOW_BOX_PAD = 25
+FLOW_CONN_PX = 56
 
 
-def _flow(flow: dict, number: int) -> str:
+def _longest_word(text: str) -> int:
+    return max(map(len, text.split()), default=0)
+
+
+def _flow(flow: dict) -> str:
     steps = flow["langkah"]
     arrows = flow.get("panah") or [""] * (len(steps) - 1)
-    wrapped = [_wrap(step.get("isi", ""), FLOW_LINE_CHARS) for step in steps]
-    lines = max(len(text) for text in wrapped)
-    box = 40 + 15 * lines if lines else 48
-    pad, top = 10, 30
-    width = 2 * pad + len(steps) * FLOW_BOX_WIDTH + (len(steps) - 1) * FLOW_GAP
-    height = top + box + pad
-    marker = f"panah-{number}"
-    parts = [
-        f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" '
-        f'aria-label="{escape(flow.get("judul") or "Diagram alur")}">'
-        f'<defs><marker id="{marker}" viewBox="0 0 10 10" refX="9" refY="5" '
-        'markerWidth="8" markerHeight="8" orient="auto">'
-        '<path class="head" d="M0,0L10,5L0,10Z"/></marker></defs>'
-    ]
+    widest = max(
+        max(
+            _longest_word(step["nama"]) * BOLD_PX,
+            _longest_word(step.get("isi", "")) * TEXT_PX,
+        )
+        for step in steps
+    )
+    box = max(FLOW_BOX_PX, widest + FLOW_BOX_PAD)
+    conn = max(FLOW_CONN_PX, max(map(_longest_word, arrows)) * TEXT_PX + 12)
+    measure = len(steps) * box + (len(steps) - 1) * conn
+    parts = []
     for i, step in enumerate(steps):
-        left = pad + i * (FLOW_BOX_WIDTH + FLOW_GAP)
-        center = left + FLOW_BOX_WIDTH / 2
         mark = step.get("tanda") or ""
-        parts.append(
-            f'<rect class="node {mark}" x="{left}" y="{top}" width="{FLOW_BOX_WIDTH}" '
-            f'height="{box}" rx="8"/>'
-        )
-        if mark:
-            parts.append(
-                f'<text class="mark-{mark}" x="{center}" y="{top - 8}" '
-                f'text-anchor="middle">{mark}</text>'
-            )
-        name_y = top + 22 if lines else top + box / 2
-        parts.append(
-            f'<text class="lab strong" x="{center}" y="{name_y}" text-anchor="middle" '
-            f'dominant-baseline="middle">{escape(step["nama"])}</text>'
-        )
-        for k, line in enumerate(wrapped[i]):
-            parts.append(
-                f'<text class="tick" x="{center}" y="{top + 42 + 15 * k}" '
-                f'text-anchor="middle">{escape(line)}</text>'
-            )
+        inside = f'<span class="mk mark-{mark}">{mark}</span>' if mark else ""
+        inside += f"<b>{escape(step['nama'])}</b>"
+        if step.get("isi"):
+            inside += f'<span class="nt">{escape(step["isi"])}</span>'
+        kind = f"node {mark}" if mark else "node"
+        parts.append(f'<div class="{kind}">{inside}</div>')
         if i < len(steps) - 1:
-            start = left + FLOW_BOX_WIDTH + 4
-            end = left + FLOW_BOX_WIDTH + FLOW_GAP - 6
-            middle = top + box / 2
+            label = f'<span class="al">{escape(arrows[i])}</span>' if arrows[i] else ""
             parts.append(
-                f'<line class="conn" x1="{start}" x2="{end}" y1="{middle}" y2="{middle}" '
-                f'marker-end="url(#{marker})"/>'
+                f'<div class="conn"><div class="cv">{label}<i class="ar"></i></div></div>'
             )
-            if arrows[i]:
-                parts.append(
-                    f'<text class="tick" x="{(start + end) / 2}" y="{middle - 8}" '
-                    f'text-anchor="middle">{escape(arrows[i])}</text>'
-                )
-    parts.append("</svg>")
     marks = {step.get("tanda") for step in steps}
     legend = ""
     if marks & set(FLOW_MARKS):
@@ -1041,7 +1097,12 @@ def _flow(flow: dict, number: int) -> str:
     if _filled(flow.get("keterangan")):
         caption += f"<span>{_inline(flow['keterangan'])}</span>"
     caption = f"<figcaption>{caption}</figcaption>" if caption else ""
-    return f"<figure>{caption}{''.join(parts)}{legend}{text_version}</figure>"
+    diagram = (
+        f'<div class="flow" role="img" '
+        f'aria-label="{escape(flow.get("judul") or "Diagram alur")}" '
+        f'style="--measure:{measure:.0f}px;--conn:{conn:.0f}px">{"".join(parts)}</div>'
+    )
+    return f"<figure>{caption}{diagram}{legend}{text_version}</figure>"
 
 
 def _image(image: dict, folder: Path) -> str:
@@ -1196,6 +1257,40 @@ def main(argv: list[str] | None = None) -> int:
 # Gaya dan skrip halaman
 # ---------------------------------------------------------------------------
 
+
+def _axis_css(suffix: str) -> str:
+    """CSS label sumbu untuk satu rentang lebar figure: baris dan lebar
+    maksimum dari variabel rentang itu, lalu tulisan tegak jika sumbunya
+    berkelas v + `suffix`. :where() menjaga kedua aturan sama kuat, jadi
+    aturan rentang yang lebih sempit selalu menang.
+    """
+    shift = "translateX(calc(var(--p) * -1))"
+    return (
+        f".ax .at{{grid-row:var(--r{suffix});max-width:calc(var(--w{suffix}) - "
+        f"{AXIS_GAP_PX}px);writing-mode:horizontal-tb;transform:{shift};"
+        "align-self:auto;line-height:inherit;white-space:normal}"
+        f".ax:where(.v{suffix}) .at{{max-width:none;writing-mode:vertical-rl;"
+        f"transform:{shift} rotate(180deg);align-self:start;line-height:1.15;"
+        "white-space:nowrap}"
+    )
+
+
+def _values_below(name: str) -> str:
+    """CSS yang memindahkan label nilai ke baris di bawah batangnya untuk
+    grafik batang berkelas `name`, jadi batangnya memakai seluruh lebar.
+    Label itu digeser sebanding dengan ujung batangnya supaya tetap di dalam
+    grafik.
+    """
+    return (
+        f".bars.{name}{{grid-template-columns:0 minmax(0,1fr) 0}}"
+        f".{name} .track .hit{{height:calc(var(--bh) + 15px)}}.{name} .bar{{bottom:15px}}"
+        f".{name} .val{{top:auto;bottom:0;left:var(--b);"
+        "transform:translateX(calc(var(--b) * -1))}"
+        f".{name} .neg .val{{left:var(--a);right:auto;"
+        "transform:translateX(calc(var(--a) * -1))}"
+    )
+
+
 LIGHT = (
     "color-scheme:light;--surface:#fff;--text-1:#191919;--text-2:#5f5f5f;"
     "--grid:#e7e7e7;--axis:#b5b5b5;--border:#d9d9d9;--th:#f3f4f6;--how:#f6f6f6;"
@@ -1212,7 +1307,7 @@ CSS = f"""
 :root{{{LIGHT}}}
 @media (prefers-color-scheme:dark){{:root{{{DARK}}}}}
 @media print{{:root{{{LIGHT}}}body{{max-width:none;margin:0}}figure,table,.answer,.how{{break-inside:avoid}}h2,h3{{break-after:avoid}}.viz-tip{{display:none}}}}
-body{{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:1080px;margin:24px auto;padding:0 18px;color:var(--text-1);background:var(--surface);line-height:1.6}}
+body{{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:1080px;margin:24px auto;padding:0 18px;color:var(--text-1);background:var(--surface);line-height:1.6;overflow-wrap:break-word}}
 h1{{font-size:26px;line-height:1.3;margin-bottom:4px}}h2{{margin-top:44px;border-bottom:1px solid var(--border);padding-bottom:4px}}
 h2.detail{{margin-top:64px;border-bottom:3px solid var(--border)}}h3{{margin-top:26px}}
 .meta{{color:var(--text-2);margin-top:0}}.foot{{margin-top:40px;font-size:13px}}
@@ -1222,22 +1317,46 @@ h2.detail{{margin-top:64px;border-bottom:3px solid var(--border)}}h3{{margin-top
 .wrap{{overflow-x:auto}}table{{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}}
 td,th{{border:1px solid var(--border);padding:5px 10px;text-align:left;vertical-align:top}}th{{background:var(--th)}}
 td.n,th.n{{text-align:right;font-variant-numeric:tabular-nums}}img{{max-width:100%}}code{{font-size:13px}}
-figure{{margin:22px 0;padding:14px 16px;border:1px solid var(--border);border-radius:8px}}
+figure{{margin:22px 0;padding:14px 16px;border:1px solid var(--border);border-radius:8px;container:fig/inline-size}}
 figcaption{{margin-bottom:6px}}figcaption b{{display:block;font-size:16px}}figcaption span{{display:block;font-size:13px;color:var(--text-2)}}
 .legend{{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 4px;font-size:13px;color:var(--text-2)}}.lg{{display:inline-flex;align-items:center;gap:6px}}
 .sw{{width:12px;height:12px;border-radius:3px;display:inline-block;box-sizing:border-box}}
 .sw-s1{{background:var(--s1)}}.sw-s2{{background:var(--s2)}}.sw-s3{{background:var(--s3)}}.sw-base{{background:var(--base)}}
 .sw-bad{{border:2px solid var(--bad)}}.sw-new{{border:2px solid var(--s1)}}
-svg.chart{{width:100%;height:auto;display:block;overflow:visible}}.chart text{{font-family:inherit}}
-.tick{{font-size:11px;fill:var(--text-2);font-variant-numeric:tabular-nums}}.lab{{font-size:12.5px;fill:var(--text-1)}}.strong{{font-weight:650}}
-.val{{font-size:12px;fill:var(--text-1);font-weight:600;font-variant-numeric:tabular-nums}}
-.grid{{stroke:var(--grid);stroke-width:1}}.axis{{stroke:var(--axis);stroke-width:1}}
-.c-s1{{fill:var(--s1);stroke:var(--s1)}}.c-s2{{fill:var(--s2);stroke:var(--s2)}}.c-s3{{fill:var(--s3);stroke:var(--s3)}}.c-base{{fill:var(--base);stroke:var(--base)}}
-path.bar{{stroke:none}}.ln{{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}circle.dot{{stroke:var(--surface);stroke-width:2}}
-.pad{{fill:transparent;stroke:none}}.hit{{outline:none}}.hit:hover .m,.hit:focus-visible .m{{opacity:.72}}.hit:focus-visible .pad{{stroke:var(--text-2);stroke-width:1}}
-.node{{fill:var(--surface);stroke:var(--axis);stroke-width:1.5}}.node.gagal{{stroke:var(--bad);stroke-width:2.5}}.node.berubah{{stroke:var(--s1);stroke-width:2.5}}
-.conn{{stroke:var(--axis);stroke-width:2}}.head{{fill:var(--axis)}}
-.mark-gagal{{font-size:11px;font-weight:650;fill:var(--bad-text)}}.mark-berubah{{font-size:11px;font-weight:650;fill:var(--accent-text)}}
+.bars,.lines,.flow,.legend{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.c-s1{{--c:var(--s1)}}.c-s2{{--c:var(--s2)}}.c-s3{{--c:var(--s3)}}.c-base{{--c:var(--base)}}
+.hit{{outline:none}}.hit:hover .m,.hit:focus-visible .m{{opacity:.72}}.hit:focus-visible{{outline:1px solid var(--text-2);outline-offset:1px}}
+.ax{{display:grid;font-size:11px;line-height:1.35;color:var(--text-2);font-variant-numeric:tabular-nums}}
+.at{{grid-column:1;justify-self:start;position:relative;left:var(--p);text-align:center}}{_axis_css("")}
+@container fig (width < 40rem){{{_axis_css("l")}}}
+.unit{{font-size:11px;line-height:1.35;color:var(--text-2)}}
+.bars{{display:grid;grid-template-columns:fit-content(40%) var(--lroom) minmax(0,1fr) var(--rroom);margin-top:6px;font-size:12px}}
+.bars .lab{{grid-column:1;align-self:center;padding:2px 8px 2px 0;text-align:right;font-size:12.5px;line-height:1.35}}
+.track{{grid-column:3;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 0;background:linear-gradient(to right,transparent calc(var(--z)*(100% - 1px)),var(--axis) 0 calc(var(--z)*(100% - 1px) + 1px),transparent 0),repeating-linear-gradient(to right,var(--grid) 0 1px,transparent 1px calc((100% - 1px)/var(--n)))}}
+.track .hit{{position:relative;display:block;height:var(--bh)}}
+.bar{{position:absolute;top:0;bottom:0;left:var(--a);width:calc(var(--b) - var(--a));border-radius:0 4px 4px 0;background:var(--c)}}.neg .bar{{border-radius:4px 0 0 4px}}
+.val{{position:absolute;top:50%;left:calc(var(--b) + 6px);transform:translateY(-50%);font-weight:600;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}}.neg .val{{left:auto;right:calc(100% - var(--a) + 6px)}}
+.bars .ax,.bars .unit{{grid-column:3}}.bars .unit{{text-align:right}}
+.lines{{display:grid;grid-template-columns:calc(var(--yw) + 8px) minmax(0,1fr) fit-content(35%);margin-top:6px;padding-top:10px;font-size:11px}}
+.ylab{{grid-column:1;position:relative}}.yt{{position:absolute;right:8px;top:var(--y);transform:translateY(-50%);line-height:1;color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}}
+.plot{{grid-column:2;position:relative;height:{PLOT_PX}px}}.plot svg{{position:absolute;inset:0;width:100%;height:100%;overflow:visible}}.plot line,.plot path{{vector-effect:non-scaling-stroke}}
+.grid{{stroke:var(--grid);stroke-width:1}}.axis{{stroke:var(--axis);stroke-width:1}}.ln{{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}
+.plot .hit{{position:absolute;left:var(--x);top:var(--y);width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%}}
+.dot{{position:absolute;left:8px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--surface)}}
+.ends{{grid-column:3;height:0;padding-left:10px;font-size:12.5px;line-height:{END_LINE_PX}px}}.end{{display:block;margin-top:var(--m)}}.end .sw{{display:none;margin-right:6px}}
+.lines .ax{{grid-column:2;padding-top:10px}}.lines .unit{{grid-column:1/-1}}
+@container fig (width < 30rem){{.bars{{grid-template-columns:var(--lroom) minmax(0,1fr) var(--rroom)}}.bars .lab{{grid-column:1/-1;padding:6px 0 0;text-align:left}}.track,.bars .ax,.bars .unit{{grid-column:2}}.plot{{height:200px}}.ends{{grid-row:4;grid-column:1/-1;height:auto;display:flex;flex-wrap:wrap;gap:2px 14px;padding:6px 0 0}}.end{{margin-top:0}}.end .sw{{display:inline-block}}{_axis_css("m")}{_values_below("vb-md")}}}
+@container fig (width < 20rem){{{_axis_css("s")}{_values_below("vb-sm")}}}
+.flow{{display:flex;flex-wrap:wrap;align-items:center;margin-top:8px}}
+.node{{flex:1 1 calc((var(--measure) - 100%) * 999);align-self:stretch;min-width:0;padding:8px 10px;border:1.5px solid var(--axis);border-radius:8px;background:var(--surface);text-align:center;line-height:1.35}}
+.node.gagal{{border:2.5px solid var(--bad)}}.node.berubah{{border:2.5px solid var(--s1)}}
+.node b{{display:block;font-size:12.5px;font-weight:650}}.nt{{display:block;margin-top:2px;font-size:11px;color:var(--text-2)}}
+.mk{{display:block;font-size:11px;font-weight:650}}.mark-gagal{{color:var(--bad-text)}}.mark-berubah{{color:var(--accent-text)}}
+.conn{{flex:0 0 max(var(--conn),calc((var(--measure) - 100%) * 999));max-width:100%;container:conn/inline-size}}
+.cv{{display:flex;flex-direction:column;align-items:center;padding:0 4px}}.al{{margin-bottom:8px;font-size:11px;line-height:1.3;color:var(--text-2);text-align:center}}
+.ar{{align-self:stretch;position:relative;height:0;margin-right:4px;border-top:2px solid var(--axis)}}
+.ar::after{{content:"";position:absolute;right:-4px;top:-7px;border:6px solid transparent;border-right:0;border-left:9px solid var(--axis)}}
+@container conn (width > 8rem){{.cv{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:3px 0}}.ar{{grid-area:1/2;width:0;height:24px;margin:0 0 8px;border-top:0;border-left:2px solid var(--axis)}}.ar::after{{right:auto;top:auto;left:-7px;bottom:-9px;border:6px solid transparent;border-bottom:0;border-top:9px solid var(--axis)}}.al{{grid-area:1/3;margin:0 0 0 10px;text-align:left}}}}
 details{{margin-top:8px;font-size:14px}}summary{{cursor:pointer;color:var(--text-2)}}
 .viz-tip{{position:fixed;z-index:20;background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.18);pointer-events:none;max-width:340px;line-height:1.45;white-space:pre-line}}
 """

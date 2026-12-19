@@ -121,6 +121,8 @@ Contoh blok `grafik` dengan versi yang sedang dipakai sebagai pembanding:
 
 Seri pembanding selalu abu-abu. Seri lain mendapat biru, oranye, lalu merah anggur sesuai urutannya. Satu grafik paling banyak berisi tiga seri berwarna dan satu pembanding. Keempat warna itu sudah diperiksa supaya tetap bisa dibedakan oleh pembaca buta warna, di mode terang maupun gelap.
 
+Grafik dan alur menyesuaikan lebar layar, dari ponsel 240 px sampai desktop, dan tidak ada label yang disembunyikan. Di layar sempit, nama batang pindah ke atas batangnya, angka nilai yang panjang turun ke bawah batangnya, dan nama seri di ujung garis pindah ke bawah grafik. Label sumbu yang akan bertabrakan pindah ke baris berikutnya, atau ditulis tegak jika butuh tiga baris atau lebih. Alur berubah dari baris kotak menjadi kolom dengan panah ke bawah jika barisnya tidak muat.
+
 ## Pesan pemeriksaan
 
 Setiap baris hasil skrip diawali salah satu kata ini:
@@ -161,6 +163,7 @@ print(buat_laporan(isi_json, "uji-cache", pdf=True))
 | `GAGAL ... paling banyak 3 seri berwarna` | Grafik berisi terlalu banyak seri. | Pecah menjadi dua grafik, atau gabungkan seri kecil menjadi "Lainnya". |
 | `GAGAL ... tulis 2 sampai 5 komponen` | Diagram alur terlalu besar untuk satu baris kotak. | Gambar diagramnya sendiri sebagai SVG, lalu pakai blok `gambar`. |
 | Halaman tampil gelap | Perangkat pembaca memakai mode gelap. | Ini disengaja. PDF selalu memakai mode terang. |
+| Label sumbu grafik garis bertumpuk beberapa baris di ponsel | Label tidak pernah disembunyikan. Label yang akan menabrak tetangganya pindah ke baris berikutnya. | Pakai label pendek. Untuk 12 bulan, nama lengkap butuh sampai 4 baris di layar sempit, sedangkan singkatan tiga huruf seperti `Jan` cukup 2 baris. |
 
 ## Halaman terkait
 

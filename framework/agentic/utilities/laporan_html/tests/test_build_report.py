@@ -241,10 +241,126 @@ def test_a_bar_chart_has_a_bar_a_value_and_a_table_per_value():
     page = br.render_report(with_block(chart()), SKILL)
 
     assert page.count('class="m bar c-s1"') == 2
-    assert ">820 ms</text>" in page
+    assert '<span class="val">820 ms</span>' in page
     assert '<td class="n">95 ms</td>' in page
     assert "<summary>Lihat tabel</summary>" in page
     assert 'data-tip="A: 820 ms"' in page
+
+
+def test_bars_are_placed_by_percent_and_no_chart_text_is_drawn_in_svg():
+    page = br.render_report(with_block(chart()), SKILL)
+
+    assert 'style="--a:0.00%;--b:82.00%"' in page
+    assert 'style="--a:0.00%;--b:9.50%"' in page
+    assert "<text" not in page and "<svg" not in page
+
+
+def test_a_negative_bar_grows_left_from_zero_with_room_for_its_value():
+    page = br.render_report(
+        with_block(chart(seri=[{"nama": "p95", "nilai": [-50, 100]}])), SKILL
+    )
+
+    assert '<span class="hit neg" tabindex="0" style="--a:0.00%;--b:33.33%"' in page
+    assert "--lroom:calc(7ch + 6px);--rroom:calc(7ch + 6px)" in page
+
+
+@pytest.mark.parametrize(
+    "values, unit, kind",
+    [
+        ([820, 95], "ms", "bars"),
+        ([820, 95], "permintaan/s", "bars vb-sm"),
+        ([-3000, 12000], "ms", "bars vb-md"),
+    ],
+)
+def test_long_values_move_below_their_bars_on_narrow_screens(values, unit, kind):
+    spec = chart(satuan=unit, seri=[{"nama": "p95", "nilai": values}])
+    page = br.render_report(with_block(spec), SKILL)
+
+    assert f'<div class="{kind}" role="group"' in page
+    assert ".bars.vb-md{grid-template-columns:0 minmax(0,1fr) 0}" in br.CSS
+    assert ".bars.vb-sm{grid-template-columns:0 minmax(0,1fr) 0}" in br.CSS
+
+
+def test_a_line_chart_uses_svg_only_for_its_lines():
+    series = [{"nama": "p95", "nilai": [1, 2, 3, 4]}]
+    page = br.render_report(
+        with_block(chart(jenis="garis", label=list("abcd"), seri=series)), SKILL
+    )
+
+    assert '<svg viewBox="0 0 100 100" preserveAspectRatio="none"' in page
+    assert "<text" not in page
+    assert page.count('class="m dot c-s1"') == 4
+    assert 'style="--x:100.00%;--y:0.00%"' in page
+
+
+def test_short_axis_labels_stay_on_one_row_at_every_width():
+    series = [{"nama": "p95", "nilai": [1, 2, 3, 4]}]
+    page = br.render_report(
+        with_block(chart(jenis="garis", label=list("abcd"), seri=series)), SKILL
+    )
+
+    rows = re.findall(r"--r:(\d);--w:[^;]+;--rl:(\d);--wl:[^;]+;--rm:(\d);", page)
+    assert rows == [("1", "1", "1")] * 4
+    assert page.count(";--rs:1;") == 4
+    assert '<div class="ax">' in page
+
+
+def test_crowded_axis_labels_move_to_another_row_and_none_is_hidden():
+    months = "Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember"
+    series = [{"nama": "Permintaan", "nilai": list(range(12))}]
+    page = br.render_report(
+        with_block(chart(jenis="garis", label=months.split(), seri=series)), SKILL
+    )
+
+    labels = re.findall(r'<span class="at" style="([^"]+)">(\w+)</span>', page)
+    assert [name for _, name in labels] == [
+        "Januari",
+        "Maret",
+        "Mei",
+        "Juli",
+        "September",
+        "November",
+        "Desember",
+    ]
+    styles = {name: style for style, name in labels}
+    assert "--r:1;" in styles["November"] and "--r:2;" in styles["Desember"]
+    assert "--rs:1;" in styles["Januari"] and "--rs:4;" in styles["Desember"]
+
+
+def test_dense_axis_labels_are_written_upright_on_narrow_screens():
+    dates = [f"2026-12-0{day}" for day in range(1, 9)]
+    series = [{"nama": "CPU", "nilai": [35.5, 42, 38.25, 50, 61, 58, 47, 44]}]
+    page = br.render_report(
+        with_block(chart(jenis="garis", satuan="%", label=dates, seri=series)), SKILL
+    )
+
+    assert '<div class="ax vm vs">' in page
+    assert ".ax:where(.vs) .at{max-width:none;writing-mode:vertical-rl;" in br.CSS
+
+
+def test_labels_needing_three_rows_are_written_upright_when_that_fits():
+    fractions = [0, 0.1, 0.25, 0.5, 0.9, 1]
+    widths = [60, 30, 45, 80, 70, 70]
+
+    assert br._rows(fractions, widths, 250) == [1, 2, 3, 1, 2, 1]
+    assert br._axis_layout(fractions, widths, 250) == ([1] * 6, [100.0] * 6, True)
+    rows, _, upright = br._axis_layout(fractions, widths, 150)
+    assert rows == [1, 2, 3, 4, 1, 2] and not upright
+
+
+def test_axis_label_widths_keep_neighbours_in_a_row_apart():
+    fractions = [0, 0.1, 0.25, 0.5, 0.9, 1]
+    widths = [60, 30, 45, 80, 70, 70]
+    for plot in (150, 300, 400, 800):
+        rows, rooms, upright = br._axis_layout(fractions, widths, plot)
+        assert not upright
+        for i, row in enumerate(rows):
+            later = [j for j in range(i + 1, len(rows)) if rows[j] == row]
+            if later:
+                j = later[0]
+                reach = (1 - fractions[i]) * rooms[i] + fractions[j] * rooms[j]
+                assert reach <= (fractions[j] - fractions[i]) * 100 + 1e-9
+            assert rooms[i] / 100 * plot >= widths[i] - 1e-9
 
 
 def test_the_baseline_is_grey_and_the_others_take_colors_in_order():
@@ -289,7 +405,8 @@ def test_a_unit_with_markup_is_shown_as_text():
     page = br.render_report(report, SKILL)
 
     assert "<b>ms" not in page
-    assert ">820 &lt;b&gt;ms</text>" in page
+    assert '<span class="val">820 &lt;b&gt;ms</span>' in page
+    assert '<span class="unit">&lt;b&gt;ms</span>' in page
     assert '<td class="n">95 &lt;b&gt;ms</td>' in page
 
 
@@ -343,11 +460,19 @@ def flow(**changes) -> dict:
 def test_a_flow_draws_boxes_arrows_marks_and_a_text_version():
     page = br.render_report(with_block(flow()), SKILL)
 
-    assert page.count('<rect class="node') == 3
-    assert page.count('marker-end="url(#panah-1)"') == 2
+    assert page.count('<div class="node') == 3
+    assert page.count('<div class="conn">') == 2
     assert 'class="node berubah"' in page and 'class="node gagal"' in page
     assert "titik gagal" in page and "yang berubah" in page
     assert "<li>API: menyusun daftar (berubah), lalu baca</li>" in page
+
+
+def test_a_flow_turns_into_a_column_when_its_row_does_not_fit():
+    page = br.render_report(with_block(flow()), SKILL)
+
+    assert 'style="--measure:448px;--conn:56px"' in page
+    assert '<span class="al">minta</span><i class="ar"></i>' in page
+    assert "@container conn (width > 8rem)" in br.CSS
 
 
 def test_flow_limits_fail_with_a_fix():
@@ -554,6 +679,14 @@ def test_print_styles_force_the_light_colors():
     css = br.CSS
     assert css.index("@media (prefers-color-scheme:dark)") < css.index("@media print")
     assert f"@media print{{:root{{{br.LIGHT}}}" in css
+
+
+def test_charts_print_their_colors_and_long_words_never_widen_the_page():
+    css = br.CSS
+    assert ".bars,.lines,.flow,.legend{-webkit-print-color-adjust:exact;" in css
+    assert "overflow-wrap:break-word" in css and "anywhere" not in css
+    for width in ("40rem", "30rem", "20rem"):
+        assert f"@container fig (width < {width})" in css
 
 
 # ---------------------------------------------------------------------------
