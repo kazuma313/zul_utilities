@@ -38,6 +38,7 @@ from urllib.parse import quote
 
 import handbook_diagrams as diagrams
 import handbook_library as library
+import handbook_simulator as simulator
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 REPO_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,39}")
@@ -880,6 +881,12 @@ KINDS: dict[str, Kind] = {
     "topology": Kind(
         diagrams.check_topology, diagrams.render_topology, diagrams.topology_text
     ),
+    "simulator": Kind(
+        simulator.check_simulator,
+        simulator.render_simulator,
+        simulator.simulator_text,
+        simulator.SIM_SCRIPT,
+    ),
 }
 
 
@@ -1653,7 +1660,9 @@ CSS = (
     "margin:44px 0 0;padding-top:14px;border-top:1px solid var(--border)}"
     ".pager a{display:flex;flex-direction:column;text-decoration:none}"
     ".pager span{font-size:13px;color:var(--text-2)}"
-    ".foot{margin-top:30px;font-size:13px;color:var(--text-2)}" + diagrams.STYLE
+    ".foot{margin-top:30px;font-size:13px;color:var(--text-2)}"
+    + diagrams.STYLE
+    + simulator.STYLE
 )
 FOOT = (
     '<p class="foot">Built by build_handbook.py from handbook.json. To change this '

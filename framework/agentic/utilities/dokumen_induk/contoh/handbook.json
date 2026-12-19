@@ -140,7 +140,25 @@
                 {"from": "queue", "to": "worker", "rate": 12, "label": "messages taken to send"}
               ]
             }},
-            {"p": "The queue gets 180 messages per minute, but the workers take only 12 per minute. The rest wait, so confirmation emails arrive late on Saturday morning."}
+            {"p": "The queue gets 180 messages per minute, but the workers take only 12 per minute. The rest wait, so confirmation emails arrive late on Saturday morning."},
+            {"p": "Change the numbers below to see where the jam moves. The starting values were measured on 2026-12-19 or read from the deploy files."},
+            {"simulator": {
+              "title": "Where bookings and messages wait on Saturday morning",
+              "per": "minute",
+              "arrivals": "bookings",
+              "inputs": [
+                {"id": "bookings", "label": "Bookings", "unit": "bookings per minute", "value": 180, "min": 0, "max": 2000, "step": 10, "source": "the Booking API board for all 3 pods, 2026-12-19 from 08:00 to 08:30"},
+                {"id": "pods", "label": "Booking API pods", "unit": "pods", "value": 3, "min": 1, "max": 10, "step": 1, "source": "deploy/production.yaml, read on 2026-12-19"},
+                {"id": "request_ms", "label": "Time for one booking request", "unit": "ms", "value": 120, "min": 20, "max": 2000, "step": 10, "source": "the median of the whole request in section 3, pod api-1"},
+                {"id": "workers", "label": "Reminder workers", "unit": "workers", "value": 2, "min": 1, "max": 40, "step": 1, "source": "deploy/production.yaml, read on 2026-12-19"},
+                {"id": "send_s", "label": "Time to send one message", "unit": "s", "value": 10, "min": 0.5, "max": 30, "step": 0.5, "source": "the queue board, 2026-12-19 from 08:00 to 08:30"},
+                {"id": "queue_room", "label": "Room in the reminder queue", "unit": "messages", "value": 10000, "min": 1000, "max": 100000, "step": 1000, "source": "config/reminders.yaml, read on 2026-12-19"}
+              ],
+              "stages": [
+                {"label": "Booking API", "unit": "bookings", "capacity": "pods * 60000 / request_ms", "overflow": "Bookings wait for a free pod, so the website answers more slowly."},
+                {"label": "Reminder workers", "unit": "messages", "capacity": "workers * 60 / send_s", "queue": "queue_room", "overflow": "Then new messages are dropped, and gardeners get no confirmation."}
+              ]
+            }}
           ]
         }
       ],

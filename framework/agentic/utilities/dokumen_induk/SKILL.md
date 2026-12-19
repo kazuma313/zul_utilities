@@ -1,6 +1,6 @@
 ---
 name: dokumen-induk
-description: Membuat dokumen induk (system handbook) sebuah sistem sebagai halaman HTML bernomor yang selalu dibaca dengan urutan sama - judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. index.html mendaftar semua halaman, laporan HTML dan PDF dari folder laporan, gambar dan video, dan istilah, dan semuanya bisa dicari. Setiap halaman mencatat commit kode yang dijelaskannya; build memberi tanda pada halaman yang kodenya sudah berubah dan menyimpan versi lama di archive/. Halaman bisa memuat gambar alur yang titiknya bergerak mengikuti lalu lintas yang diukur, dan gambar topologi yang menunjukkan berapa salinan setiap komponen berjalan. Pakai setiap kali pengguna meminta dokumen induk, handbook sistem, dokumentasi arsitektur, atau "dokumen yang menjelaskan cara sistem ini bekerja", juga bila pengguna meminta daftar semua laporan yang bisa dicari atau glossary untuk pemula. Model hanya mengisi handbook.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; cek commit dan arsip butuh git.
+description: Membuat dokumen induk (system handbook) sebuah sistem sebagai halaman HTML bernomor yang selalu dibaca dengan urutan sama - judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. index.html mendaftar semua halaman, laporan HTML dan PDF dari folder laporan, gambar dan video, dan istilah, dan semuanya bisa dicari. Setiap halaman mencatat commit kode yang dijelaskannya; build memberi tanda pada halaman yang kodenya sudah berubah dan menyimpan versi lama di archive/. Halaman bisa memuat gambar alur yang titiknya bergerak mengikuti lalu lintas yang diukur, simulasi kapasitas yang menunjukkan tahap yang macet serta input dan output terbesar, dan gambar topologi yang menunjukkan berapa salinan setiap komponen berjalan. Pakai setiap kali pengguna meminta dokumen induk, handbook sistem, dokumentasi arsitektur, atau "dokumen yang menjelaskan cara sistem ini bekerja", juga bila pengguna meminta daftar semua laporan yang bisa dicari atau glossary untuk pemula. Model hanya mengisi handbook.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; cek commit dan arsip butuh git.
 ---
 
 # Dokumen induk sistem
@@ -24,9 +24,10 @@ Aturan ini berasal dari permintaan pengguna sendiri. Ikuti semuanya setiap kali 
 9. **Angka dari sistem yang berjalan dibaca ulang** sebelum disebut sebagai angka saat ini. Catat nama sumbernya dan waktu membacanya di `live`. Di dashboard, pilih satu instance (misalnya satu pod) dan sebut instance itu.
 10. **Setiap gambar dan video punya halaman.** Daftarkan di `media` dengan kegunaannya (`purpose`), apa yang terlihat (`visible`), dan kapan dipakai (`used_when`). Build membuat satu halaman HTML untuk setiap gambar dan video.
 11. **Gambar alur mengikuti lalu lintas yang diukur.** Blok `flow` memakai angka `rate` dari alat ukur, dengan satuan (`unit`) dan sumbernya (`source`). Panah yang lebih ramai digambar lebih tebal dan titiknya lebih rapat. Jangan menebak angka; bila belum diukur, tulis alurnya sebagai `steps`.
-12. **Sistem dengan banyak komponen diberi gambar topologi.** Blok `topology` mendaftar apa yang berjalan per lapisan dan berapa salinannya. Sebut asal daftar itu di `source`, misalnya file deploy dan tanggal membacanya.
-13. **Kalimat pendek dan langsung.** Satu ide per kalimat, di bawah 30 kata, tanpa em dash.
-14. **Jangan menulis password, token, kunci API, alamat server pribadi, atau nama orang** di halaman mana pun.
+12. **Alur disertai simulasi kapasitas.** Blok `simulator` menghitung tahap yang macet, input terbesar tanpa ada yang menunggu, dan output terbesar. Nilai awal setiap input adalah angka yang diukur atau dibaca dari file deploy, dan `source` menyebut asalnya.
+13. **Sistem dengan banyak komponen diberi gambar topologi.** Blok `topology` mendaftar apa yang berjalan per lapisan dan berapa salinannya. Sebut asal daftar itu di `source`, misalnya file deploy dan tanggal membacanya.
+14. **Kalimat pendek dan langsung.** Satu ide per kalimat, di bawah 30 kata, tanpa em dash.
+15. **Jangan menulis password, token, kunci API, alamat server pribadi, atau nama orang** di halaman mana pun.
 
 ## Langkah
 
@@ -94,6 +95,7 @@ Setiap blok di `blocks` berisi tepat satu kunci:
 | `figure` | `{"figure": {"media": "plot-map", "caption": "..."}}`. `media` adalah `slug` dari daftar `media`. |
 | `flow` | `{"flow": {"title": "...", "unit": "per minute", "source": "...", "nodes": [...], "edges": [...]}}`. Isiannya dijelaskan di bawah tabel ini. |
 | `topology` | `{"topology": {"title": "...", "source": "...", "tiers": [...]}}`. Isiannya dijelaskan di bawah tabel ini. |
+| `simulator` | `{"simulator": {"title": "...", "per": "minute", "arrivals": "...", "inputs": [...], "stages": [...]}}`. Isiannya dijelaskan di bawah tabel ini. |
 
 Tautan memakai `[teks](alamat)`. Alamatnya `https://...`, path relatif seperti `reminders.html`, atau anchor. Bagian halaman punya anchor `#s-1`, `#s-2`, dan seterusnya, lampiran punya `#appendix`, dan istilah setiap halaman ada di `glossary.html#g-SLUG`.
 
@@ -139,6 +141,38 @@ Isian `topology`:
 
 Setiap salinan digambar sebagai satu kotak kecil, paling banyak 12 kotak, lalu sisanya ditulis sebagai `+N`.
 
+### Simulasi kapasitas
+
+Isian `simulator`:
+
+- `title`: judul simulasi.
+- `per`: satuan waktu semua kapasitas, yaitu `second`, `minute`, `hour`, atau `day`.
+- `arrivals`: `id` input yang berisi jumlah yang datang per satuan waktu itu.
+- `inputs`: 1 sampai 8 input. Setiap input punya `id` (huruf kecil, angka, dan `_`, diawali huruf), `label`, `unit`, `value`, `min`, `max`, `source`, dan `step` bila perlu. `value` adalah nilai awal, dan `source` menyebut asalnya. Pembaca hanya bisa memilih angka di antara `min` dan `max`.
+- `stages`: 1 sampai 8 tahap, sesuai urutan alur. Setiap tahap punya `label`, `unit` (yang ditangani tahap ini, misalnya `messages`), `capacity`, dan `overflow`. `factor` dan `queue` boleh ditambahkan.
+
+`capacity` adalah rumus jumlah yang bisa ditangani tahap itu per satuan waktu, misalnya `workers * 60 / send_s`. Rumus boleh memakai angka, `id` input, `+ - * /`, kurung, `min(a, b)`, dan `max(a, b)`, tetapi tidak boleh memakai input `arrivals`. `factor` adalah jumlah yang masuk ke tahap ini untuk setiap satu yang sampai, misalnya `2` bila setiap booking membuat dua pesan. Bawaannya 1. `queue` adalah tempat menunggu di depan tahap itu, dalam `unit` tahap. `overflow` menjelaskan apa yang terjadi pada yang tidak tertangani, dan ditampilkan setelah kalimat tentang antrean.
+
+```json
+{"simulator": {
+  "title": "Where messages wait on Saturday morning",
+  "per": "minute",
+  "arrivals": "bookings",
+  "inputs": [
+    {"id": "bookings", "label": "Bookings", "unit": "bookings per minute", "value": 180, "min": 0, "max": 2000, "step": 10, "source": "the Booking API board, 2026-12-19 from 08:00 to 08:30"},
+    {"id": "workers", "label": "Reminder workers", "unit": "workers", "value": 2, "min": 1, "max": 40, "step": 1, "source": "deploy/production.yaml, read on 2026-12-19"},
+    {"id": "send_s", "label": "Time to send one message", "unit": "s", "value": 10, "min": 0.5, "max": 30, "step": 0.5, "source": "the queue board, 2026-12-19"}
+  ],
+  "stages": [
+    {"label": "Reminder workers", "unit": "messages", "capacity": "workers * 60 / send_s", "queue": 10000, "overflow": "Then new messages are dropped."}
+  ]
+}}
+```
+
+Setiap tahap menangani sebanyak yang ia mampu. Sisanya menunggu di depan tahap itu, dan tahap berikutnya hanya menerima yang sudah ditangani. Kalimat di atas simulasi menyebut tahap yang macet, input terbesar tanpa ada yang menunggu beserta tahap yang membatasinya, dan output terbesar. Setiap tahap punya kartu berisi jumlah yang diterima, kapasitas, dan bebannya, dan tahap yang macet diberi tanda Jam. Tombol Reset mengembalikan nilai awal. Tanpa JavaScript, halaman tetap menunjukkan hasil untuk nilai awal.
+
+Build menghitung setiap rumus di nilai awal dan di setiap kombinasi `min` dan `max` input. Hasil `capacity` harus lebih dari 0, dan hasil `factor` serta `queue` harus 0 atau lebih.
+
 ## Batas yang diperiksa
 
 | Hal | Batas | Jika dilanggar |
@@ -168,6 +202,10 @@ Setiap salinan digambar sebagai satu kotak kecil, paling banyak 12 kotak, lalu s
 | `flow.edges` | `from` dan `to` adalah dua `id` yang ada; satu panah per arah; `rate` angka 0 atau lebih | GAGAL |
 | `topology.source` | wajib ada | peringatan |
 | `topology.tiers` | 1 sampai 8 lapisan, 1 sampai 12 komponen per lapisan, `count` bilangan bulat 1 sampai 9999 | GAGAL |
+| `simulator.per` dan `simulator.arrivals` | `per` adalah `second`, `minute`, `hour`, atau `day`; `arrivals` adalah `id` input dengan `min` 0 atau lebih | GAGAL |
+| `simulator.inputs` | 1 sampai 8 input; `id` tidak dipakai dua kali; `min` lebih kecil dari `max` dan `value` di antaranya; `source` wajib ada | GAGAL |
+| `simulator.stages` | 1 sampai 8 tahap; rumus paling banyak 120 huruf dan hanya memakai `id` input selain `arrivals`; `overflow` paling banyak 200 huruf | GAGAL |
+| Hasil rumus di nilai awal dan setiap kombinasi `min` dan `max` | `capacity` lebih dari 0; `factor` dan `queue` 0 atau lebih | GAGAL |
 
 Dengan `--strict`, peringatan juga menggagalkan build. Pakai `--strict` di CI.
 

@@ -26,7 +26,12 @@ import sys
 from pathlib import Path
 
 _SCRIPTS = Path(__file__).resolve().parent / "scripts"
-_MODULES = ("build_handbook", "handbook_diagrams", "handbook_library")
+_MODULES = (
+    "build_handbook",
+    "handbook_diagrams",
+    "handbook_library",
+    "handbook_simulator",
+)
 
 
 def _load_builder():
