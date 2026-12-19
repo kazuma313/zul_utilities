@@ -297,11 +297,13 @@ Dataclass dengan `name` (`str`), `metrics` (`list[str]`), `summary` (`dict` rata
 
 ### `measure_latency(fn, inputs, *, repeats=1, workers=1, label="")`
 
-Memanggil `fn(x)` untuk setiap input sebanyak `repeats` kali, dengan `workers` thread bersamaan. QPS dihitung dari waktu dinding. **Mengembalikan:** `LatencyStats`.
+Memanggil `fn(x)` untuk setiap input sebanyak `repeats` kali, dengan `workers` thread bersamaan. QPS dihitung dari waktu dinding. Panjang setiap hasil (`len(hasil)`) ikut dicatat. **Mengembalikan:** `LatencyStats`.
 
 ### `LatencyStats`
 
-Dataclass dengan `label`, `calls`, `wall_seconds`, `qps`, `mean`, `p50`, `p95`, `p99`, `min`, dan `max`. Semua durasi dalam detik. `as_dict()` mengembalikan semuanya sebagai `dict`.
+Dataclass dengan `label`, `calls`, `wall_seconds`, `qps`, `mean`, `p50`, `p95`, `p99`, `min`, `max`, `empty_calls`, `size_min`, dan `size_max`. Semua durasi dalam detik. `as_dict()` mengembalikan semuanya sebagai `dict`.
+
+`empty_calls` adalah jumlah pemanggilan yang hasilnya kosong, sedangkan `size_min` dan `size_max` adalah panjang hasil terkecil dan terbesar. Ketiganya hanya diisi oleh `measure_latency`, dan hanya jika hasil `fn` punya panjang, misalnya list hit. Selain itu nilainya `None`.
 
 ### `summarize_times(times, label="", wall_seconds=None)` dan `save_times_csv(series, path)`
 

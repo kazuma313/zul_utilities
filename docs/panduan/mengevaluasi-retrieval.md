@@ -231,6 +231,8 @@ stats = measure_latency(
 print(stats)
 ```
 
+Sebelum memercayai angkanya, lihat `stats.empty_calls` dan `stats.size_min`. Retriever yang membaca index kosong, misalnya karena nama index salah, menjawab sangat cepat dengan nol hit. Jika `empty_calls` sama dengan `calls`, yang terukur adalah index kosong, bukan retriever-mu.
+
 ## Meminta code assistant menulis script evaluasi
 
 Jika code assistant-mu tersambung ke [MCP server Zul](../tutorial/code-assistant.md), prompt `evaluasi_retrieval` memintanya menulis script evaluasi dengan urutan di panduan ini. Di Claude Code, tulis tujuanmu di dalam tanda kutip:

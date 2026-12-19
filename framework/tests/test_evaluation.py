@@ -619,6 +619,28 @@ def test_measure_latency_counts_every_call_and_summarizes():
     assert latency.summarize_times([]).calls == 0
 
 
+def test_measure_latency_records_how_big_each_result_was():
+    hits = {"a": ["h1", "h2", "h3"], "b": ["h1"], "c": []}
+
+    stats = latency.measure_latency(hits.__getitem__, ["a", "b", "c"], repeats=2)
+
+    assert (stats.empty_calls, stats.size_min, stats.size_max) == (2, 0, 3)
+    assert stats.as_dict()["empty_calls"] == 2
+
+
+def test_an_empty_index_is_visible_next_to_its_fast_numbers():
+    stats = latency.measure_latency(lambda q: [], ["a", "b"], workers=2)
+
+    assert (stats.calls, stats.empty_calls, stats.size_max) == (2, 2, 0)
+
+
+def test_results_without_a_length_leave_the_size_fields_empty():
+    stats = latency.measure_latency(lambda x: None, [1, 2])
+
+    assert (stats.empty_calls, stats.size_min, stats.size_max) == (None, None, None)
+    assert latency.summarize_times([0.1]).empty_calls is None
+
+
 def test_save_times_csv_allows_series_of_different_lengths(tmp_path):
     path = latency.save_times_csv(
         {"a": [0.1, 0.2], "b": [0.3]}, tmp_path / "t" / "lat.csv"

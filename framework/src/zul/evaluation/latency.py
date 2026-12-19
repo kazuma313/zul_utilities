@@ -5,6 +5,8 @@ Gunanya:
     `measure_latency` memanggil sebuah fungsi untuk setiap input, berulang
     dan dengan beberapa thread, lalu meringkas durasinya. QPS dihitung dari
     waktu dinding, jadi mencerminkan throughput sungguhan saat paralel.
+    Panjang setiap hasil ikut dicatat, karena fungsi yang membaca data
+    kosong menjawab sangat cepat dan angkanya terlihat bagus.
     `summarize_times` meringkas durasi yang dicatat dengan cara lain,
     misalnya oleh `TimerDecorator` di
     `zul.utilities.script_helper.eval_performance`. Hanya butuh library
@@ -15,7 +17,7 @@ Cara pakai:
 
     stats = measure_latency(lambda q: retriever.retrieve(q, 5), questions,
                             repeats=10, workers=8, label="redis-rrf")
-    print(stats.qps, stats.p95)
+    print(stats.qps, stats.p95, stats.empty_calls, stats.size_min)
     save_times_csv({"recursive": durations}, "outputs/latency.csv")
 """
 
@@ -26,7 +28,7 @@ import statistics
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any
@@ -34,7 +36,12 @@ from typing import Any
 
 @dataclass(frozen=True)
 class LatencyStats:
-    """Ringkasan latensi dalam detik, dan QPS dari waktu dinding."""
+    """Ringkasan latensi dalam detik, dan QPS dari waktu dinding.
+
+    `empty_calls`, `size_min`, dan `size_max` diisi oleh `measure_latency`
+    jika hasil `fn` punya panjang (`len`), misalnya list hit atau baris.
+    Selain itu ketiganya None.
+    """
 
     label: str
     calls: int
@@ -46,6 +53,9 @@ class LatencyStats:
     p99: float
     min: float
     max: float
+    empty_calls: int | None = None
+    size_min: int | None = None
+    size_max: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """Semua nilai sebagai dict, misalnya untuk satu baris CSV."""
@@ -97,24 +107,40 @@ def measure_latency(
         workers: Jumlah thread yang memanggil `fn` bersamaan; 1 berarti
             berurutan.
         label: Nama di ringkasan; bawaannya nama fungsi.
+
+    Panjang hasil `fn` dicatat di `empty_calls`, `size_min`, dan `size_max`.
+    Periksa keduanya sebelum memercayai angkanya: hasil yang kosong biasanya
+    berarti data yang dibaca kosong, bukan fungsi yang cepat.
     """
     items = list(inputs)
     tasks = [item for _ in range(repeats) for item in items]
 
-    def timed(item: Any) -> float:
+    def timed(item: Any) -> tuple[float, int | None]:
         start = time.perf_counter()
-        fn(item)
-        return time.perf_counter() - start
+        result = fn(item)
+        elapsed = time.perf_counter() - start
+        try:
+            return elapsed, len(result)
+        except TypeError:
+            return elapsed, None
 
     wall_start = time.perf_counter()
     if workers <= 1:
-        times = [timed(item) for item in tasks]
+        measured = [timed(item) for item in tasks]
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            times = list(pool.map(timed, tasks))
+            measured = list(pool.map(timed, tasks))
     wall = time.perf_counter() - wall_start
     name = label or getattr(fn, "__name__", "fn")
-    return summarize_times(times, label=name, wall_seconds=wall)
+    stats = summarize_times(
+        [elapsed for elapsed, _ in measured], label=name, wall_seconds=wall
+    )
+    sizes = [size for _, size in measured if size is not None]
+    if not sizes:
+        return stats
+    return replace(
+        stats, empty_calls=sizes.count(0), size_min=min(sizes), size_max=max(sizes)
+    )
 
 
 def save_times_csv(series: dict[str, list[float]], path: str | Path) -> Path:
