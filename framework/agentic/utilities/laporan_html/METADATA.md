@@ -1,7 +1,7 @@
 ---
 name: laporan-html
-description: Technical report as one report.html file (and report.pdf on request) in a fixed order - a title that states the answer, an answer box for decision makers, numbered sections, details for the technical team, then an appendix with the glossary first and the references last. Bar and line charts with a table view, flow diagrams, tables and images are embedded in the one file, with colors checked for colorblind readers and a light and dark mode. Use whenever the user asks for a report ("report", "laporan") on a test, an A/B test, a benchmark, a model or setting comparison, an incident or a work summary, even when they only say "buat report" or "jadikan HTML". The model only fills report.json; a script checks it with plain-language repair messages and builds the page. Standard library only; PDF needs Edge or Chrome.
-version: 1.0.0
+description: Technical report as one report.html file (and report.pdf on request) in a fixed order - a title that states the answer, an answer box for decision makers, a numbered reading path, numbered sections, details for the technical team, then an appendix with the glossary first and the references last. Bar and line charts with a table view, flow diagrams, tables and images are embedded in the one file, with colors checked for colorblind readers and a light and dark mode. Use whenever the user asks for a report ("report", "laporan") on a test, an A/B test, a benchmark, a model or setting comparison, an incident or a work summary, even when they only say "buat report" or "jadikan HTML". The model only fills report.json; a script checks it with plain-language repair messages and builds the page. Standard library only; PDF needs Edge or Chrome.
+version: 1.1.0
 license: MIT
 requires:
   python: ">=3.9"
@@ -32,8 +32,11 @@ limits:
   chart_series: 3 colored plus 1 grey baseline
   bars_per_chart: 12 (warning)
   flow_steps: 2 to 5
+  table_columns: 4 (warning)
+  table_cells: 'a number needs its unit in the cell; row-number columns titled # or No are not checked (warning)'
+  table_units: one unit per column (warning)
   image_size: 5 MB (warning)
   image_path: inside the folder of report.json; absolute paths and paths that leave it are refused
   unit: text of at most 12 characters, escaped in the page
-verified: 2026-12-13 - contoh/report.json built to report.html and report.pdf with Microsoft Edge headless on Windows 11; light and dark rendering checked by screenshot; chart colors checked for protan, deutan and tritan separation (Machado 2009) and 3:1 contrast on both surfaces; tests/ cover the checks, the page order, escaping, charts, flows, images, the wrapper and the exit codes without a browser or model; 2026-12-19 - contoh/report.json and a harder report (4 series with negative values, 12 month labels, 8 date labels, a 5-step flow) measured in Chromium 156 at 240, 320, 360, 414, 768, 1024, 1280 and 1920 px - the page never scrolls sideways, chart text stays at least 11 px, and no chart label overlaps another or breaks inside a word; dark mode and the PDF pages checked by screenshot; tests/ also cover the narrow-screen chart layout, the PDF wait and the absolute PDF path
+verified: 2026-12-13 - contoh/report.json built to report.html and report.pdf with Microsoft Edge headless on Windows 11; light and dark rendering checked by screenshot; chart colors checked for protan, deutan and tritan separation (Machado 2009) and 3:1 contrast on both surfaces; tests/ cover the checks, the page order, escaping, charts, flows, images, the wrapper and the exit codes without a browser or model; 2026-12-19 - contoh/report.json and a harder report (4 series with negative values, 12 month labels, 8 date labels, a 5-step flow) measured in Chromium 156 at 240, 320, 360, 414, 768, 1024, 1280 and 1920 px - the page never scrolls sideways, chart text stays at least 11 px, and no chart label overlaps another or breaks inside a word; dark mode and the PDF pages checked by screenshot; tests/ also cover the narrow-screen chart layout, the PDF wait and the absolute PDF path; 2026-12-20 - version 1.1.0 - contoh/report.json passes with no warnings after its 5-column table was split in two; tests/ cover the column, bare-number and mixed-unit warnings and the reading path; the reading path checked in Chromium at 240 px in light mode and at desktop width in dark mode - the links wrap and the page does not scroll sideways
 ---

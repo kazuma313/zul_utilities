@@ -111,9 +111,10 @@ def test_the_page_puts_the_answer_first_and_the_details_after_the_sections():
     order = [
         "<h1>Cache Redis 5 menit paling cocok untuk halaman katalog</h1>",
         '<div class="answer"><p class="big">Pakai cache Redis 5 menit',
-        "<h2>1. Empat pengaturan dalam satu tabel</h2>",
+        '<nav class="path" aria-label="Baca dengan urutan ini">',
+        "<h2>1. Empat pengaturan: kecepatan dan harganya</h2>",
         "<h2>3. Yang perlu diputuskan</h2>",
-        '<h2 class="detail">Detail untuk tim backend</h2>',
+        '<h2 class="detail" id="detail">Detail untuk tim backend</h2>',
         "<h2>Detail 1. Alur permintaan setelah perubahan</h2>",
         "<h2>Lampiran</h2>",
         "<h3>A. Istilah</h3>",
@@ -225,6 +226,93 @@ def test_a_row_with_the_wrong_cell_count_fails():
     assert errors == [
         "bagian[0].isi[0].tabel.baris[0]: harus berisi 2 sel, sama dengan jumlah kolom."
     ]
+
+
+def test_a_table_with_more_than_four_columns_gets_a_warning():
+    table = {
+        "kolom": ["Nama", "p95", "Rata-rata", "Memori", "Catatan"],
+        "baris": [["A", "820 ms", "410 ms", "0 MB", "lama"]],
+    }
+    errors, warnings = problems(with_block({"tabel": table}))
+
+    expected = (
+        "bagian[0].isi[0].tabel.kolom: ada 5 kolom. Pakai paling banyak 4 kolom, "
+        "satu pertanyaan per tabel. Pecah tabelnya, lalu tulis detailnya sebagai "
+        "kalimat di bawah tabel."
+    )
+    assert errors == []
+    assert warnings == [expected]
+
+
+def test_numbers_without_a_unit_get_one_warning_that_names_the_first_cell():
+    table = {
+        "kolom": ["#", "Nama", "p95", "Skor"],
+        "baris": [[1, "A", 820, "0,91"], [2, "B", "95 ms", "≈ 0,88"]],
+    }
+    _, warnings = problems(with_block({"tabel": table}))
+
+    expected = (
+        "bagian[0].isi[0].tabel: 3 sel berisi angka tanpa satuan, misalnya "
+        "baris[0] kolom 'p95' (820). Tulis satuannya di sel, misalnya '820 ms' "
+        "atau '12 orang'. Skor 0 sampai 1 ditulis sebagai persen."
+    )
+    assert warnings == [expected]
+
+
+@pytest.mark.parametrize(
+    "cell",
+    ["820 ms", "91,5%", "12 orang", "59 dari 100", "2026-12-13", "13:05", "v1.2"],
+)
+def test_numbers_with_a_unit_dates_and_times_pass(cell):
+    table = {"kolom": ["Nama", "Nilai"], "baris": [["A", cell]]}
+
+    assert problems(with_block({"tabel": table})) == ([], [])
+
+
+def test_a_column_that_mixes_units_gets_a_warning():
+    table = {"kolom": ["Nama", "Waktu"], "baris": [["A", "820 ms"], ["B", "1,2 s"]]}
+    _, warnings = problems(with_block({"tabel": table}))
+
+    expected = (
+        "bagian[0].isi[0].tabel.kolom 'Waktu': satuannya campur (ms, s). "
+        "Pakai satu satuan dalam satu kolom."
+    )
+    assert warnings == [expected]
+
+
+# ---------------------------------------------------------------------------
+# Reading path
+# ---------------------------------------------------------------------------
+
+
+def path_of(page: str) -> str:
+    return page[page.index('<nav class="path"') : page.index("</nav>")]
+
+
+def test_the_reading_path_links_every_numbered_section_then_details_and_appendix():
+    page = br.render_report(example(), SKILL)
+
+    links = re.findall(r'href="#([^"]+)"', path_of(page))
+    assert links == ["bagian-1", "bagian-2", "bagian-3", "detail", "lampiran"]
+    for anchor in links:
+        assert f'id="{anchor}"' in page
+    assert "<b>1</b> Empat pengaturan: kecepatan dan harganya</a>" in path_of(page)
+    assert page.index('class="answer"') < page.index('class="path"')
+    assert page.index('class="path"') < page.index('id="bagian-1"')
+
+
+def test_without_details_and_appendix_the_path_lists_only_the_sections():
+    page = br.render_report(minimal(istilah=[]), SKILL)
+
+    assert re.findall(r'href="#([^"]+)"', path_of(page)) == ["bagian-1"]
+
+
+def test_section_titles_in_the_path_are_escaped():
+    report = minimal(bagian=[{"judul": "<b>Hasil</b>", "isi": [{"paragraf": "Isi."}]}])
+
+    page = br.render_report(report, SKILL)
+
+    assert "<b>1</b> &lt;b&gt;Hasil&lt;/b&gt;</a>" in path_of(page)
 
 
 # ---------------------------------------------------------------------------

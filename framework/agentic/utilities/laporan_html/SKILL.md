@@ -18,11 +18,13 @@ Aturan ini berasal dari permintaan pengguna sendiri. Ikuti semuanya setiap kali 
 5. **Istilah teknis tetap bahasa Inggris**, misalnya cache, query, endpoint, engine, batch size, fallback, threshold, precision, dan recall. Tulis arti setiap istilah dalam satu kalimat di `istilah`.
 6. **Setiap angka disebut asalnya**: file, data, alat ukur, atau siapa yang memilih angkanya. Pakai blok `catatan` ("**Asal angka:** ...") dan isian `keterangan` grafik. Jangan mengarang angka. Hitung dengan skrip.
 7. **Masalah dan trade-off ditulis dalam tabel** dengan kolom Masalah, Yang terjadi, Dampak, dan Solusi.
-8. **Perbandingan dan tren memakai grafik.** Setiap alur memakai blok `alur`: komponen sebagai kotak, panah untuk jalur data, dan titik gagal atau yang berubah ditandai.
-9. **Untuk pembaca pemula**, mulai dari analogi sehari-hari. Jangan memakai istilah statistik tanpa gambaran. Rumus dan angka mentah ditaruh di lampiran.
-10. **Referensi di akhir.** Semua file, link, dan path yang disebut diulang di `referensi`, dan diulang juga di akhir jawaban chat.
-11. **Bahan laporan disimpan bersama laporannya**: `report.json`, data yang dipakai (misalnya `data/`), dan skrip yang menghitung angkanya. Dengan begitu laporan bisa dibangun ulang.
-12. **Jangan menulis password, token, atau kunci API** di laporan.
+8. **Tabel dibuat sederhana.** Satu pertanyaan per tabel, paling banyak 4 kolom, dan satu jenis angka per kolom dengan format yang sama. Sebut data yang dipakai di kalimat sebelum tabel, dan tulis detailnya sebagai kalimat di bawah tabel.
+9. **Setiap angka ditulis dengan satuannya**, juga di sel tabel: `"820 ms"`, `"12 orang"`, `"59 dari 100"`. Skor 0 sampai 1 ditulis sebagai persen. Kolom nomor urut diberi judul `#`.
+10. **Perbandingan dan tren memakai grafik.** Setiap alur memakai blok `alur`: komponen sebagai kotak, panah untuk jalur data, dan titik gagal atau yang berubah ditandai.
+11. **Untuk pembaca pemula**, mulai dari analogi sehari-hari. Jangan memakai istilah statistik tanpa gambaran. Rumus dan angka mentah ditaruh di lampiran.
+12. **Referensi di akhir.** Semua file, link, dan path yang disebut diulang di `referensi`, dan diulang juga di akhir jawaban chat.
+13. **Bahan laporan disimpan bersama laporannya**: `report.json`, data yang dipakai (misalnya `data/`), dan skrip yang menghitung angkanya. Dengan begitu laporan bisa dibangun ulang.
+14. **Jangan menulis password, token, atau kunci API** di laporan.
 
 ## Langkah
 
@@ -69,7 +71,7 @@ Setiap blok di `isi` berisi tepat satu kunci:
 | `paragraf` | ``{"paragraf": "Teks. **tebal** dan `kode` boleh."}`` |
 | `poin` | `{"poin": ["kalimat", "kalimat"]}` |
 | `catatan` | ``{"catatan": "**Asal angka:** load test 10 menit, file `data/hasil.csv`."}`` |
-| `tabel` | `{"tabel": {"kolom": ["A", "B"], "baris": [["teks", 12.5], ["teks", null]]}}`. Kolom yang isinya angka otomatis rata kanan. |
+| `tabel` | `{"tabel": {"kolom": ["Pengaturan", "p95"], "baris": [["Redis 5 menit", "95 ms"], ["Tanpa cache", null]]}}`. Kolom yang isinya angka otomatis rata kanan. |
 | `grafik` | `{"grafik": {"jenis": "batang" atau "garis", "judul": "...", "keterangan": "asal angka", "satuan": "ms", "judul_label": "Pengaturan", "label": ["A", "B"], "seri": [{"nama": "p95", "nilai": [820, 95]}]}}`. Tandai versi yang sedang dipakai dengan `"pembanding": true` supaya abu-abu. |
 | `alur` | `{"alur": {"judul": "...", "langkah": [{"nama": "API", "isi": "menyusun daftar", "tanda": "berubah"}], "panah": ["cek cache"]}}`. `tanda` boleh `gagal` atau `berubah`. |
 | `gambar` | `{"gambar": {"file": "gambar/layar.png", "alt": "isi gambar dalam satu kalimat", "keterangan": "..."}}`. Path relatif terhadap `report.json` dan harus berada di dalam foldernya. |
@@ -92,6 +94,11 @@ Setiap blok di `isi` berisi tepat satu kunci:
 | Gambar | png, jpg, gif, webp, atau svg; ada `alt`; di dalam folder `report.json` | GAGAL; di atas 5 MB peringatan |
 | `istilah` kosong | | peringatan |
 | `keterangan` grafik kosong | | peringatan |
+| Kolom tabel | 4 | peringatan |
+| Sel tabel yang hanya berisi angka | tulis satuannya; kolom berjudul `#` atau `No` tidak diperiksa | peringatan |
+| Satuan dalam satu kolom tabel | satu jenis, misalnya `ms` saja | peringatan |
+
+Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor yang diambil dari judul setiap bagian, lalu tautan ke detail dan lampiran. Karena itu, tulis judul bagian yang pendek.
 
 Untuk alur yang lebih besar dari 5 komponen, gambar diagramnya sendiri (misalnya SVG) dan pakai blok `gambar`.
 

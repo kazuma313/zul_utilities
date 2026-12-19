@@ -1,6 +1,6 @@
 # Membuat laporan HTML satu file
 
-Utility `laporan_html` menyusun laporan teknis sebagai satu file `report.html`, dan `report.pdf` bila diminta. Urutan halamannya selalu sama: judul yang berisi jawaban, kotak jawaban untuk pimpinan atau pemilik produk, bagian bernomor, detail untuk tim teknis, lalu lampiran Istilah dan Referensi. Grafik, diagram alur, tabel, dan gambar ikut tertanam di file itu, jadi laporannya bisa dikirim tanpa folder pendamping.
+Utility `laporan_html` menyusun laporan teknis sebagai satu file `report.html`, dan `report.pdf` bila diminta. Urutan halamannya selalu sama: judul yang berisi jawaban, kotak jawaban untuk pimpinan atau pemilik produk, jalur baca bernomor, bagian bernomor, detail untuk tim teknis, lalu lampiran Istilah dan Referensi. Grafik, diagram alur, tabel, dan gambar ikut tertanam di file itu, jadi laporannya bisa dikirim tanpa folder pendamping.
 
 Utility ini tidak memakai model AI. Code assistant atau kamu sendiri mengisi `report.json`, lalu skrip memeriksa isinya dan menyusun halamannya.
 
@@ -21,10 +21,12 @@ Aturan laporanku:
 5. Istilah teknis tetap bahasa Inggris, misalnya cache, query, endpoint, threshold, precision, dan recall. Arti setiap istilah ditulis dalam satu kalimat di Lampiran Istilah.
 6. Setiap angka disebut asalnya: file, data, alat ukur, atau siapa yang memilihnya. Jangan mengarang angka. Hitung dengan skrip.
 7. Masalah dan trade-off ditulis dalam tabel dengan kolom Masalah, Yang terjadi, Dampak, dan Solusi.
-8. Perbandingan dan tren memakai grafik. Setiap alur memakai diagram: komponen sebagai kotak, panah untuk jalur data, dan titik gagal ditandai.
-9. Untuk pembaca pemula, mulai dari analogi sehari-hari. Rumus dan angka mentah ditaruh di lampiran.
-10. Simpan report.json, data, dan skrip penghitungnya di folder laporan yang sama, supaya laporan bisa dibangun ulang.
-11. Jangan menulis password, token, atau kunci API di laporan.
+8. Tabel dibuat sederhana: satu pertanyaan per tabel, paling banyak 4 kolom, dan satu jenis angka per kolom dengan format yang sama. Sebut data yang dipakai di kalimat sebelum tabel, dan tulis detailnya sebagai kalimat di bawah tabel.
+9. Setiap angka ditulis dengan satuannya, juga di sel tabel, misalnya 820 ms, 12 orang, atau 59 dari 100. Skor 0 sampai 1 ditulis sebagai persen.
+10. Perbandingan dan tren memakai grafik. Setiap alur memakai diagram: komponen sebagai kotak, panah untuk jalur data, dan titik gagal ditandai.
+11. Untuk pembaca pemula, mulai dari analogi sehari-hari. Rumus dan angka mentah ditaruh di lampiran.
+12. Simpan report.json, data, dan skrip penghitungnya di folder laporan yang sama, supaya laporan bisa dibangun ulang.
+13. Jangan menulis password, token, atau kunci API di laporan.
 
 Langkah:
 1. Kumpulkan angkanya dengan skrip atau alat ukur.
@@ -95,7 +97,7 @@ Setiap `isi` adalah daftar blok, dan setiap blok berisi tepat satu kunci:
 | `paragraf` | Satu paragraf. `**tebal**` dan `` `kode` `` boleh dipakai. |
 | `poin` | Daftar kalimat. |
 | `catatan` | Kotak abu-abu, misalnya untuk "**Asal angka:** ...". |
-| `tabel` | `kolom` dan `baris`. Sel boleh teks, angka, atau `null`. Kolom yang isinya angka rata kanan. |
+| `tabel` | `kolom` dan `baris`. Sel boleh teks, angka, atau `null`. Tulis angka beserta satuannya sebagai teks, misalnya `"820 ms"`. Kolom yang isinya angka rata kanan. |
 | `grafik` | Grafik `batang` atau `garis` dengan `judul`, `keterangan` (asal angka), `satuan` (paling banyak 12 huruf), `label`, dan `seri`. |
 | `alur` | Diagram alur 2 sampai 5 komponen dengan `langkah` dan `panah`. `tanda` pada langkah boleh `gagal` atau `berubah`. |
 | `gambar` | File gambar yang ditanam di halaman, dengan `alt` yang wajib dan `keterangan`. Path-nya relatif terhadap `report.json` dan harus berada di dalam folder itu. |
@@ -121,6 +123,8 @@ Contoh blok `grafik` dengan versi yang sedang dipakai sebagai pembanding:
 
 Seri pembanding selalu abu-abu. Seri lain mendapat biru, oranye, lalu merah anggur sesuai urutannya. Satu grafik paling banyak berisi tiga seri berwarna dan satu pembanding. Keempat warna itu sudah diperiksa supaya tetap bisa dibedakan oleh pembaca buta warna, di mode terang maupun gelap.
 
+Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor: satu tautan untuk setiap bagian bernomor, lalu tautan ke detail dan lampiran. Isinya diambil dari judul bagian, jadi tulis judul bagian yang pendek.
+
 Grafik dan alur menyesuaikan lebar layar, dari ponsel 240 px sampai desktop, dan tidak ada label yang disembunyikan. Di layar sempit, nama batang pindah ke atas batangnya, angka nilai yang panjang turun ke bawah batangnya, dan nama seri di ujung garis pindah ke bawah grafik. Label sumbu yang akan bertabrakan pindah ke baris berikutnya, atau ditulis tegak jika butuh tiga baris atau lebih. Alur berubah dari baris kotak menjadi kolom dengan panah ke bawah jika barisnya tidak muat.
 
 ## Pesan pemeriksaan
@@ -130,7 +134,7 @@ Setiap baris hasil skrip diawali salah satu kata ini:
 | Awalan | Arti |
 |---|---|
 | `GAGAL` | Isi ini harus diperbaiki. Tidak ada file yang ditulis. |
-| `PERINGATAN` | Laporan tetap dibuat, tetapi ada aturan menulis yang dilanggar, misalnya kalimat lebih dari 30 kata, em dash, istilah kosong, atau grafik tanpa asal angka. |
+| `PERINGATAN` | Laporan tetap dibuat, tetapi ada aturan menulis yang dilanggar, misalnya kalimat lebih dari 30 kata, em dash, istilah kosong, grafik tanpa asal angka, tabel lebih dari 4 kolom, sel tabel yang hanya berisi angka tanpa satuan, atau satu kolom dengan dua satuan. |
 | `LOLOS` | Isi lolos pemeriksaan (dengan `--periksa`). |
 | `OK` | File berhasil ditulis. |
 
@@ -162,6 +166,7 @@ print(buat_laporan(isi_json, "uji-cache", pdf=True))
 | `GAGAL ... gambar.file: tulis path di dalam folder report.json` | Path gambar absolut, atau keluar dari folder laporan lewat `..`. Isi `report.json` bisa ditulis oleh model, jadi file di luar folder laporan tidak pernah dibaca. | Salin gambarnya ke folder laporan, misalnya ke `gambar/`, lalu tulis path relatifnya. |
 | `GAGAL ... paling banyak 3 seri berwarna` | Grafik berisi terlalu banyak seri. | Pecah menjadi dua grafik, atau gabungkan seri kecil menjadi "Lainnya". |
 | `GAGAL ... tulis 2 sampai 5 komponen` | Diagram alur terlalu besar untuk satu baris kotak. | Gambar diagramnya sendiri sebagai SVG, lalu pakai blok `gambar`. |
+| `PERINGATAN ... sel berisi angka tanpa satuan` | Sel tabel berisi angka saja, misalnya `820`, walaupun satuannya ada di judul kolom. | Tulis satuannya di sel, misalnya `"820 ms"`. Kolom nomor urut diberi judul `#` supaya tidak ikut diperiksa. |
 | Halaman tampil gelap | Perangkat pembaca memakai mode gelap. | Ini disengaja. PDF selalu memakai mode terang. |
 | Label sumbu grafik garis bertumpuk beberapa baris di ponsel | Label tidak pernah disembunyikan. Label yang akan menabrak tetangganya pindah ke baris berikutnya. | Pakai label pendek. Untuk 12 bulan, nama lengkap butuh sampai 4 baris di layar sempit, sedangkan singkatan tiga huruf seperti `Jan` cukup 2 baris. |
 

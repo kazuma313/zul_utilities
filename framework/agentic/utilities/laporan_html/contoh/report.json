@@ -15,19 +15,33 @@
   },
   "bagian": [
     {
-      "judul": "Empat pengaturan dalam satu tabel",
+      "judul": "Empat pengaturan: kecepatan dan harganya",
       "isi": [
         {
-          "paragraf": "Saya mengukur empat pengaturan dengan beban yang sama. Pengaturan pertama adalah yang berjalan di production sekarang."
+          "paragraf": "Saya mengukur empat pengaturan dengan beban yang sama. Pengaturan pertama adalah yang berjalan di production sekarang. Tabel pertama menjawab seberapa cepat halaman katalog dengan 200 pengguna bersamaan."
         },
         {
           "tabel": {
-            "kolom": ["Pengaturan", "p95 (ms)", "Rata-rata (ms)", "Data lama paling lama", "Memori tambahan"],
+            "kolom": ["Pengaturan", "p95", "Rata-rata"],
             "baris": [
-              ["Tanpa cache (sekarang)", 820, 410, "tidak ada", "0 MB"],
-              ["Cache memori aplikasi 1 menit", 240, 130, "1 menit", "180 MB per server"],
-              ["**Redis 5 menit**", 95, 48, "5 menit", "60 MB di Redis"],
-              ["Redis 30 menit", 88, 45, "30 menit", "60 MB di Redis"]
+              ["Tanpa cache (sekarang)", "820 ms", "410 ms"],
+              ["Cache memori aplikasi 1 menit", "240 ms", "130 ms"],
+              ["**Redis 5 menit**", "95 ms", "48 ms"],
+              ["Redis 30 menit", "88 ms", "45 ms"]
+            ]
+          }
+        },
+        {
+          "paragraf": "Tabel kedua menjawab apa harganya: berapa lama pembeli bisa melihat data lama, dan berapa memori tambahan yang dipakai."
+        },
+        {
+          "tabel": {
+            "kolom": ["Pengaturan", "Data lama paling lama", "Memori tambahan"],
+            "baris": [
+              ["Tanpa cache (sekarang)", "tidak ada", "0 MB"],
+              ["Cache memori aplikasi 1 menit", "1 menit", "180 MB per server"],
+              ["**Redis 5 menit**", "5 menit", "60 MB di Redis"],
+              ["Redis 30 menit", "30 menit", "60 MB di Redis"]
             ]
           }
         },

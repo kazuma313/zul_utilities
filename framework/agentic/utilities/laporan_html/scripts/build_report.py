@@ -6,13 +6,15 @@
     python build_report.py report.json -o hasil     # report.html di folder lain
 
 Urutan halamannya tetap, mengikuti cara laporan diminta di SKILL.md: judul yang
-berisi jawaban, kotak jawaban untuk pembaca umum, bagian bernomor, detail untuk
-tim teknis, lalu lampiran. Lampiran A selalu Istilah dan bagian terakhirnya
-selalu Referensi. Grafik dan alur disusun dari elemen HTML beserta tabel atau
-versi teksnya, jadi hurufnya tetap terbaca dari layar 240 px sampai desktop.
-Gambar ditanam sebagai data URI, jadi hasilnya satu file yang bisa dikirim.
-Warnanya mengikuti mode terang atau gelap perangkat pembaca; PDF selalu memakai
-mode terang.
+berisi jawaban, kotak jawaban untuk pembaca umum, jalur baca bernomor, bagian
+bernomor, detail untuk tim teknis, lalu lampiran. Lampiran A selalu Istilah dan
+bagian terakhirnya selalu Referensi. Tabel yang lebih dari 4 kolom dan sel yang
+hanya berisi angka tanpa satuan mendapat peringatan.
+
+Grafik dan alur disusun dari elemen HTML beserta tabel atau versi teksnya, jadi
+hurufnya tetap terbaca dari layar 240 px sampai desktop. Gambar ditanam sebagai
+data URI, jadi hasilnya satu file yang bisa dikirim. Warnanya mengikuti mode
+terang atau gelap perangkat pembaca; PDF selalu memakai mode terang.
 
 Hanya library standar Python. Kode keluar: 0 berhasil, 1 isi perlu diperbaiki
 atau PDF gagal dibuat, 2 report.json tidak bisa dibaca.
@@ -48,6 +50,8 @@ FLOW_ARROW_CHARS = 14
 FLOW_MARKS = ("gagal", "berubah")
 ANSWER_POINTS = (2, 5)
 SENTENCE_WORDS = 30
+TABLE_COLUMNS = 4
+ROW_NUMBER_COLUMNS = ("#", "no", "no.")
 APPENDIX_SECTIONS = 20
 IMAGE_TYPES = {
     ".png": "image/png",
@@ -79,6 +83,7 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 NUMERIC_TEXT = re.compile(
     r"[-+]?\d[\d.,]*\s?(%|x|×|ms|s|detik|menit|jam|KB|MB|GB|fps|px)?"
 )
+BARE_NUMBER = re.compile(r"[≈~<>±+−-]?\s*\d[\d.,]*(\s*(→|->|/|-)\s*[≈~]?\s*\d[\d.,]*)?")
 BOLD = re.compile(r"\*\*(.+?)\*\*")
 CODE = re.compile(r"`([^`]+)`")
 BROWSER_NAMES = ("msedge", "chrome", "google-chrome", "chromium", "chromium-browser")
@@ -256,7 +261,7 @@ def _check_block(block, where: str, folder: Path, errors, warnings) -> None:
             for index, text in enumerate(value):
                 _check_sentences(text, f"{where}[{index}]", warnings)
     elif kind == "tabel":
-        _check_table(value, where, errors)
+        _check_table(value, where, errors, warnings)
     elif kind == "grafik":
         _check_chart(value, where, errors, warnings)
     elif kind == "alur":
@@ -273,7 +278,7 @@ def _is_number(value) -> bool:
     )
 
 
-def _check_table(table, where: str, errors) -> None:
+def _check_table(table, where: str, errors, warnings) -> None:
     columns = table.get("kolom") if isinstance(table, dict) else None
     rows = table.get("baris") if isinstance(table, dict) else None
     if (
@@ -286,6 +291,7 @@ def _check_table(table, where: str, errors) -> None:
     if not isinstance(rows, list) or not rows:
         errors.append(f"{where}.baris: tulis minimal satu baris.")
         return
+    found = len(errors)
     for index, row in enumerate(rows):
         if not isinstance(row, list) or len(row) != len(columns):
             errors.append(
@@ -298,6 +304,55 @@ def _check_table(table, where: str, errors) -> None:
             errors.append(
                 f"{where}.baris[{index}]: sel hanya boleh teks, angka, atau null."
             )
+    if len(errors) > found:
+        return
+    if len(columns) > TABLE_COLUMNS:
+        warnings.append(
+            f"{where}.kolom: ada {len(columns)} kolom. Pakai paling banyak "
+            f"{TABLE_COLUMNS} kolom, satu pertanyaan per tabel. Pecah tabelnya, lalu "
+            "tulis detailnya sebagai kalimat di bawah tabel."
+        )
+    _check_units(columns, rows, where, warnings)
+
+
+def _check_units(columns: list, rows: list, where: str, warnings) -> None:
+    bare = [
+        (index, columns[column], cell)
+        for index, row in enumerate(rows)
+        for column, cell in enumerate(row)
+        if columns[column].strip().lower() not in ROW_NUMBER_COLUMNS and _bare(cell)
+    ]
+    if bare:
+        index, column, cell = bare[0]
+        shown = _number(cell) if _is_number(cell) else cell.strip()
+        warnings.append(
+            f"{where}: {len(bare)} sel berisi angka tanpa satuan, misalnya "
+            f"baris[{index}] kolom '{column}' ({shown}). Tulis satuannya di sel, "
+            "misalnya '820 ms' atau '12 orang'. Skor 0 sampai 1 ditulis sebagai persen."
+        )
+    for column, name in enumerate(columns):
+        units = set()
+        for row in rows:
+            cell = row[column]
+            match = (
+                NUMERIC_TEXT.fullmatch(cell.strip()) if isinstance(cell, str) else None
+            )
+            if match and match.group(1):
+                units.add(match.group(1))
+        if len(units) > 1:
+            warnings.append(
+                f"{where}.kolom '{name}': satuannya campur ({', '.join(sorted(units))}). "
+                "Pakai satu satuan dalam satu kolom."
+            )
+
+
+def _bare(cell) -> bool:
+    if _is_number(cell):
+        return True
+    if not isinstance(cell, str):
+        return False
+    text = cell.strip()
+    return bool(BARE_NUMBER.fullmatch(text)) and not ISO_DATE.fullmatch(text)
 
 
 def _check_chart(chart, where: str, errors, warnings) -> None:
@@ -486,6 +541,7 @@ def render_report(report: dict, folder: Path) -> str:
     errors, _ = check_report(report, folder)
     if errors:
         raise ReportError(errors)
+    appendix = _appendix(report, folder)
     parts = [
         '<!doctype html><html lang="id"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -493,19 +549,24 @@ def render_report(report: dict, folder: Path) -> str:
         f"<h1>{escape(report['judul'])}</h1>",
         _meta(report),
         _answer(report["jawaban"]),
+        _path(report, bool(appendix)),
     ]
     for number, section in enumerate(report["bagian"], 1):
-        parts.append(_section(f"{number}. {section['judul']}", section, folder))
+        parts.append(
+            _section(
+                f"{number}. {section['judul']}", section, folder, f"bagian-{number}"
+            )
+        )
     details = report.get("detail") or []
     if details:
         parts.append(
-            f'<h2 class="detail">Detail untuk {escape(_audience(report))}</h2>'
+            f'<h2 class="detail" id="detail">Detail untuk {escape(_audience(report))}</h2>'
         )
         for number, section in enumerate(details, 1):
             parts.append(
                 _section(f"Detail {number}. {section['judul']}", section, folder)
             )
-    parts.append(_appendix(report, folder))
+    parts.append(appendix)
     parts.append(
         '<p class="meta foot">Halaman ini dibangun dari <code>report.json</code> '
         "dengan <code>build_report.py</code>.</p>"
@@ -550,9 +611,26 @@ def _answer(answer: dict) -> str:
     return f'<div class="answer"><p class="big">{_inline(answer["utama"])}</p>{items}</div>'
 
 
-def _section(title: str, section: dict, folder: Path) -> str:
+def _path(report: dict, appendix: bool) -> str:
+    """Jalur baca bernomor di bawah kotak jawaban: bagian, detail, lalu lampiran."""
+    links = [
+        f'<a href="#bagian-{number}"><b>{number}</b> {escape(section["judul"])}</a>'
+        for number, section in enumerate(report["bagian"], 1)
+    ]
+    if report.get("detail"):
+        links.append(f'<a href="#detail">Detail untuk {escape(_audience(report))}</a>')
+    if appendix:
+        links.append('<a href="#lampiran">Lampiran</a>')
     return (
-        f"<section><h2>{escape(title)}</h2>{_blocks(section['isi'], folder)}</section>"
+        '<nav class="path" aria-label="Baca dengan urutan ini">'
+        f'<span class="lbl">Baca dengan urutan ini</span>{"".join(links)}</nav>'
+    )
+
+
+def _section(title: str, section: dict, folder: Path, anchor: str = "") -> str:
+    opening = f'<section id="{anchor}">' if anchor else "<section>"
+    return (
+        f"{opening}<h2>{escape(title)}</h2>{_blocks(section['isi'], folder)}</section>"
     )
 
 
@@ -600,7 +678,7 @@ def _appendix(report: dict, folder: Path) -> str:
     body = "".join(
         f"<h3>{letter}. {escape(title)}</h3>{html}" for letter, title, html in items
     )
-    return f"<section><h2>Lampiran</h2>{body}</section>"
+    return f'<section id="lampiran"><h2>Lampiran</h2>{body}</section>'
 
 
 def _reference(item: dict) -> str:
@@ -1313,6 +1391,9 @@ h2.detail{{margin-top:64px;border-bottom:3px solid var(--border)}}h3{{margin-top
 .meta{{color:var(--text-2);margin-top:0}}.foot{{margin-top:40px;font-size:13px}}
 .answer{{border:2px solid var(--boxline);border-radius:10px;padding:14px 20px;margin:18px 0}}
 .answer .big{{font-size:21px;font-weight:650;line-height:1.4;margin:0}}.answer ul{{margin:8px 0 2px;padding-left:20px}}.answer li{{margin:3px 0}}
+.path{{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0 4px;font-size:13px;line-height:1.4}}.path .lbl{{color:var(--text-2);margin-right:2px}}
+.path a{{display:inline-flex;align-items:baseline;gap:6px;max-width:100%;padding:3px 10px;border:1px solid var(--border);border-radius:14px;color:var(--text-1);text-decoration:none}}
+.path a:hover,.path a:focus-visible{{border-color:var(--boxline)}}.path b{{color:var(--accent-text);font-variant-numeric:tabular-nums}}
 .how{{background:var(--how);border-left:4px solid var(--axis);padding:8px 14px;margin:12px 0;font-size:14px}}
 .wrap{{overflow-x:auto}}table{{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}}
 td,th{{border:1px solid var(--border);padding:5px 10px;text-align:left;vertical-align:top}}th{{background:var(--th)}}
