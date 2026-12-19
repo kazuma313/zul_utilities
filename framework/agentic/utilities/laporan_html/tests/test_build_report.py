@@ -479,6 +479,77 @@ def test_the_pdf_is_printed_headless_with_its_own_profile(tmp_path, monkeypatch)
     assert calls[0][-1] == page.resolve().as_uri()
 
 
+def test_the_browser_profile_is_removed_after_printing(tmp_path, monkeypatch):
+    profiles = []
+
+    def fake_run(command, **kwargs):
+        profile = next(a for a in command if a.startswith("--user-data-dir="))
+        profiles.append(Path(profile.split("=", 1)[1]))
+        (profiles[0] / "Default").mkdir()
+        (tmp_path / "report.pdf").write_bytes(b"%PDF-1.7")
+
+    monkeypatch.setattr(br, "find_browser", lambda: "browser.exe")
+    monkeypatch.setattr(br.subprocess, "run", fake_run)
+    page = tmp_path / "report.html"
+    page.write_text("<p>x</p>", encoding="utf-8")
+
+    br.print_pdf(page, tmp_path / "report.pdf")
+
+    assert profiles[0].name.startswith("laporan-")
+    assert not profiles[0].exists()
+
+
+def test_the_pdf_path_given_to_the_browser_is_absolute(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        (tmp_path / "report.pdf").write_bytes(b"%PDF-1.7")
+
+    monkeypatch.setattr(br, "find_browser", lambda: "browser.exe")
+    monkeypatch.setattr(br.subprocess, "run", fake_run)
+    monkeypatch.chdir(tmp_path)
+    Path("report.html").write_text("<p>x</p>", encoding="utf-8")
+
+    br.print_pdf(Path("report.html"), Path("report.pdf"))
+
+    target = next(a for a in calls[0] if a.startswith("--print-to-pdf="))
+    assert target == f"--print-to-pdf={tmp_path / 'report.pdf'}"
+
+
+def test_the_pdf_is_waited_for_when_the_browser_returns_before_writing_it(
+    tmp_path, monkeypatch
+):
+    target = tmp_path / "report.pdf"
+    sleeps = []
+
+    def slow_browser(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 1:
+            target.write_bytes(b"%PDF-1.7")
+
+    monkeypatch.setattr(br, "find_browser", lambda: "browser.exe")
+    monkeypatch.setattr(br.subprocess, "run", lambda command, **kwargs: None)
+    monkeypatch.setattr(br.time, "sleep", slow_browser)
+    page = tmp_path / "report.html"
+    page.write_text("<p>x</p>", encoding="utf-8")
+
+    assert br.print_pdf(page, target) == target
+    assert target.read_bytes() == b"%PDF-1.7"
+    assert len(sleeps) == 2
+
+
+def test_a_pdf_that_never_appears_fails_with_a_fix(tmp_path, monkeypatch):
+    monkeypatch.setattr(br, "find_browser", lambda: "browser.exe")
+    monkeypatch.setattr(br.subprocess, "run", lambda command, **kwargs: None)
+    monkeypatch.setattr(br, "PDF_WAIT_SECONDS", 0)
+    page = tmp_path / "report.html"
+    page.write_text("<p>x</p>", encoding="utf-8")
+
+    with pytest.raises(br.ReportError, match="PDF tidak terbentuk"):
+        br.print_pdf(page, tmp_path / "report.pdf")
+
+
 def test_print_styles_force_the_light_colors():
     css = br.CSS
     assert css.index("@media (prefers-color-scheme:dark)") < css.index("@media print")

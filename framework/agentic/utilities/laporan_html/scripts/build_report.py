@@ -31,6 +31,7 @@ import string
 import subprocess
 import sys
 import tempfile
+import time
 from html import escape
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -90,6 +91,7 @@ BROWSER_PATHS = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 )
 PDF_TIMEOUT_SECONDS = 120
+PDF_WAIT_SECONDS = 30
 
 
 class ReportError(Exception):
@@ -1089,7 +1091,13 @@ def find_browser() -> str | None:
 
 
 def print_pdf(page: Path, target: Path) -> Path:
-    """Mencetak report.html menjadi PDF dengan browser headless (mode terang)."""
+    """Mencetak report.html menjadi PDF dengan browser headless (mode terang).
+
+    msedge.exe di Windows bisa selesai sebelum browser yang dijalankannya selesai
+    menulis PDF. Karena itu PDF ditunggu sampai ukurannya berhenti berubah, paling
+    lama PDF_WAIT_SECONDS detik, dan folder profil sementara yang masih dipakai
+    browser dibiarkan jika belum bisa dihapus.
+    """
     browser = find_browser()
     if browser is None:
         raise ReportError(
@@ -1097,27 +1105,41 @@ def print_pdf(page: Path, target: Path) -> Path:
             "ke file browser-nya, atau buka report.html lalu cetak ke PDF."
         )
     target.unlink(missing_ok=True)
-    with tempfile.TemporaryDirectory(prefix="laporan-") as profile:
-        command = [
-            browser,
-            "--headless=new",
-            "--disable-gpu",
-            f"--user-data-dir={profile}",
-            "--no-pdf-header-footer",
-            f"--print-to-pdf={target}",
-            page.resolve().as_uri(),
-        ]
-        try:
-            subprocess.run(
-                command, capture_output=True, timeout=PDF_TIMEOUT_SECONDS, check=False
-            )
-        except subprocess.TimeoutExpired:
-            raise ReportError(
-                f"Browser tidak selesai dalam {PDF_TIMEOUT_SECONDS} detik."
-            ) from None
+    profile = tempfile.mkdtemp(prefix="laporan-")
+    command = [
+        browser,
+        "--headless=new",
+        "--disable-gpu",
+        f"--user-data-dir={profile}",
+        "--no-pdf-header-footer",
+        f"--print-to-pdf={target.resolve()}",
+        page.resolve().as_uri(),
+    ]
+    try:
+        subprocess.run(
+            command, capture_output=True, timeout=PDF_TIMEOUT_SECONDS, check=False
+        )
+        _wait_for_file(target, PDF_WAIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise ReportError(
+            f"Browser tidak selesai dalam {PDF_TIMEOUT_SECONDS} detik."
+        ) from None
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
     if not target.is_file() or target.stat().st_size == 0:
         raise ReportError(f"PDF tidak terbentuk. Coba buka {page} lalu cetak ke PDF.")
     return target
+
+
+def _wait_for_file(path: Path, seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    size = 0
+    while True:
+        current = path.stat().st_size if path.is_file() else 0
+        if (current and current == size) or time.monotonic() >= deadline:
+            return
+        size = current
+        time.sleep(0.5)
 
 
 def main(argv: list[str] | None = None) -> int:
