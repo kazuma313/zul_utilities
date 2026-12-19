@@ -1,6 +1,7 @@
 # Image untuk menjalankan `cctv` di server tanpa layar (mode save).
 # PyTorch dari PyPI untuk Linux sudah membawa CUDA; dengan docker-compose.yml
-# GPU NVIDIA dipakai, dengan docker-compose.cpu.yml model berjalan di CPU.
+# GPU NVIDIA dipakai, dengan docker-compose.cpu.yml dan --device cpu model
+# berjalan di CPU.
 FROM python:3.11-slim
 
 # git untuk meng-install zul dari GitHub; libgl1 dan libglib2.0-0 untuk OpenCV.

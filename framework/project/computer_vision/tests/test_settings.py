@@ -32,6 +32,24 @@ def test_source_option_replaces_the_video_in_the_config(write_scene):
     assert scene.source == Path("lain.mp4")
 
 
+def test_the_device_is_cuda_unless_cpu_is_chosen_explicitly(write_scene):
+    assert load_scene_config(BASE_CONFIG, write_scene()).settings.DEVICE == "cuda"
+
+    scene = load_scene_config(BASE_CONFIG, write_scene(), device="cpu")
+
+    assert scene.settings.DEVICE == "cpu"
+
+
+def test_an_empty_device_is_rejected_instead_of_picking_one_silently(write_scene):
+    scene = write_scene()
+    scene.write_text(
+        scene.read_text(encoding="utf-8") + '  DEVICE: ""\n', encoding="utf-8"
+    )
+
+    with pytest.raises(ConfigError, match="DEVICE kosong"):
+        load_scene_config(BASE_CONFIG, scene)
+
+
 def test_unknown_setting_names_the_closest_one(tmp_path, write_scene):
     scene = write_scene()
     scene.write_text(

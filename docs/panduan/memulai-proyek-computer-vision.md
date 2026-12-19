@@ -18,7 +18,7 @@ Semua aturannya dirangkai dari blok `zul.computer_vision` yang dijelaskan di pan
     uv pip install -e ".[dev]"
     ```
 
-    Perintah itu meng-install Zul dengan extra `detection` dari GitHub, termasuk PyTorch, dan mendaftarkan perintah `cctv`. Di Windows, PyTorch dari PyPI hanya berjalan di CPU.
+    Perintah itu meng-install Zul dengan extra `detection` dari GitHub, termasuk PyTorch, dan mendaftarkan perintah `cctv`. Di Windows, PyTorch dari PyPI hanya berjalan di CPU, jadi tambahkan `--device cpu` ke setiap `cctv run`, atau isi `DEVICE: cpu` di `configs/base.yaml`.
 
 3. Pastikan test-nya lulus:
 
@@ -135,7 +135,9 @@ Di server tanpa layar, pakai Docker dengan mode `save`:
 docker compose run --rm cctv run configs/kasir.yaml --mode save
 ```
 
-`docker-compose.yml` memakai GPU NVIDIA dan butuh NVIDIA Container Toolkit di server. Untuk server tanpa GPU, pakai `docker compose -f docker-compose.cpu.yml` dengan perintah yang sama, dan tambahkan `--stride` karena prosesnya jauh lebih lambat.
+`docker-compose.yml` memakai GPU NVIDIA dan butuh NVIDIA Container Toolkit di server. Untuk server tanpa GPU, pakai `docker compose -f docker-compose.cpu.yml` dengan perintah yang sama, lalu tambahkan `--device cpu`, serta `--stride` karena prosesnya jauh lebih lambat.
+
+`DEVICE` di `configs/base.yaml` bernilai `cuda`. Jika GPU tidak ditemukan, `cctv run` berhenti dengan pesan, alih-alih diam-diam berjalan di CPU. Dengan begitu, GPU yang mati atau container yang tidak mendapat akses GPU langsung ketahuan.
 
 ## Meminta code assistant memakainya
 

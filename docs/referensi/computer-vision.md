@@ -489,7 +489,7 @@ Deteksi satu frame sebagai array NumPy yang sejajar per baris: baris ke-i di set
 
 | Fungsi | Mengembalikan | Keterangan |
 |---|---|---|
-| `load_model(model="keypoint", weights=None, half=True, device=None)` | Model RF-DETR | `model` adalah `keypoint`, untuk kotak orang dan 17 keypoint, atau `nano`, `small`, `medium`, `large`, untuk kotak 80 kelas COCO. Tanpa `weights`, bobot diunduh ke `~/.roboflow/models` saat pertama dipakai. `half` memakai float16 jika GPU tersedia. Nama lain melempar `ValueError`. |
+| `load_model(model="keypoint", weights=None, half=True, device=None)` | Model RF-DETR | `model` adalah `keypoint`, untuk kotak orang dan 17 keypoint, atau `nano`, `small`, `medium`, `large`, untuk kotak 80 kelas COCO. Tanpa `weights`, bobot diunduh ke `~/.roboflow/models` saat pertama dipakai. `half` memakai float16 jika GPU tersedia. Nama lain melempar `ValueError`. `device=None` membiarkan RF-DETR memilih sendiri: GPU jika ada, selain itu CPU tanpa pesan. `device` yang diawali `cuda` melempar `RuntimeError` jika GPU tidak ditemukan, jadi GPU yang mati tidak diam-diam diganti CPU. |
 | `standardise_frame(image, size=640)` | `(image, scale)` | Memperkecil frame sampai sisi terpanjangnya `size` piksel, dengan rasio tetap. Frame yang lebih kecil tidak diperbesar, dan `scale`-nya 1. |
 | `detect(model, image, confidence=0.5, classes=None, nms_iou=0.7)` | `Detections` | Inference satu frame BGR. `classes` menyaring id kategori COCO, misalnya `[1]`. Kotak yang IoU-nya dengan kotak berskor lebih tinggi melebihi `nms_iou` dibuang; `None` mematikan penyaringan ini. |
 

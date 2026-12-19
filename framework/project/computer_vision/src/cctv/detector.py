@@ -60,7 +60,7 @@ def load_detector(settings: Settings) -> RfDetrDetector:
         settings.MODEL,
         weights=settings.WEIGHTS or None,
         half=settings.HALF,
-        device=settings.DEVICE or None,
+        device=settings.DEVICE,
     )
     return RfDetrDetector(
         model=model,

@@ -124,20 +124,30 @@ class SceneConfig:
 
 
 def load_scene_config(
-    base_path: str | Path, scene_path: str | Path, source: str | Path | None = None
+    base_path: str | Path,
+    scene_path: str | Path,
+    source: str | Path | None = None,
+    device: str | None = None,
 ) -> SceneConfig:
     """Gabungkan config dasar dan config kamera, lalu periksa semuanya.
 
-    `source` menggantikan `SOURCE_VIDEO_PATH` di config kamera, misalnya
-    dari opsi `--source` di CLI.
+    `source` menggantikan `SOURCE_VIDEO_PATH` di config kamera, dan `device`
+    menggantikan `DEVICE`, misalnya dari opsi `--source` dan `--device` di CLI.
 
     Raises:
-        ConfigError: pengaturan tidak lengkap atau salah tipe, geometri
-            tidak valid, atau video sumber tidak disebutkan.
+        ConfigError: pengaturan tidak lengkap atau salah tipe, DEVICE
+            kosong, geometri tidak valid, atau video sumber tidak disebutkan.
     """
     where = Path(scene_path).name
     raw = load_scene(base_path, scene_path)
     values = validate_settings(raw.get("settings") or {}, *SETTING_GROUPS)
+    if device:
+        values["DEVICE"] = device
+    if not values["DEVICE"]:
+        raise ConfigError(
+            "DEVICE kosong: isi cuda untuk GPU NVIDIA, atau cpu jika memang"
+            " ingin berjalan di CPU"
+        )
     video = source or raw.get("SOURCE_VIDEO_PATH")
     if not video:
         raise ConfigError(f"{where}: SOURCE_VIDEO_PATH belum diisi")

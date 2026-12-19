@@ -1,5 +1,6 @@
 # CPU saja, untuk mesin tanpa GPU NVIDIA. Jauh lebih lambat; pakai --stride.
-#   docker compose -f docker-compose.cpu.yml run --rm cctv run configs/interior.yaml --stride 3
+# --device cpu wajib, karena DEVICE di configs/base.yaml adalah cuda.
+#   docker compose -f docker-compose.cpu.yml run --rm cctv run configs/interior.yaml --device cpu --stride 3
 services:
   cctv:
     build: .

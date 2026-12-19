@@ -81,7 +81,21 @@ def load_model(
     atau isi RF_HOME). Dengan `weights`, bobot diunduh ke path itu jika belum
     ada; nama filenya harus sama dengan nama bawaan model. `half` memakai
     float16 jika GPU tersedia. Objek yang dikembalikan hanya untuk `predict`.
+
+    `device` None membiarkan RF-DETR memilih sendiri: GPU jika ada, selain itu
+    CPU tanpa pesan. `device` yang diawali "cuda" melempar RuntimeError jika
+    PyTorch tidak menemukan GPU, alih-alih berjalan jauh lebih lambat di CPU.
     """
+    if (
+        device is not None
+        and device.startswith("cuda")
+        and not torch.cuda.is_available()
+    ):
+        raise RuntimeError(
+            f"device={device!r} diminta, tetapi PyTorch tidak menemukan GPU CUDA. "
+            "Periksa driver NVIDIA dan akses GPU di container. Untuk memakai CPU, "
+            "pilih device 'cpu' secara eksplisit."
+        )
     options: dict[str, Any] = {}
     if weights is not None:
         options["pretrain_weights"] = str(weights)

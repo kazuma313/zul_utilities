@@ -56,6 +56,33 @@ def test_cli_check_reports_the_scene_without_loading_a_model(
     assert code == 0
     assert report["zona"] == ["depan"] and report["garis"] == ["pintu"]
     assert report["video_ada"] is True
+    assert report["perangkat"] == "cuda"
+
+
+def test_cli_device_option_replaces_the_device_in_the_config(
+    write_scene, fake_video, capsys
+):
+    scene = str(write_scene(fake_video))
+
+    code = main(["check", scene, "--base", str(BASE_CONFIG), "--device", "cpu"])
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["perangkat"] == "cpu"
+
+
+def test_cli_stops_when_the_model_cannot_use_the_requested_gpu(
+    write_scene, fake_video, monkeypatch, capsys
+):
+    def missing_gpu(settings):
+        raise RuntimeError("device='cuda' diminta, tetapi PyTorch tidak menemukan GPU")
+
+    monkeypatch.setattr("cctv.detector.load_detector", missing_gpu)
+    scene = str(write_scene(fake_video))
+
+    code = main(["run", scene, "--base", str(BASE_CONFIG), "--mode", "save"])
+
+    assert code == 1
+    assert "Model tidak bisa dimuat: device='cuda'" in capsys.readouterr().err
 
 
 def test_cli_explains_an_invalid_config(tmp_path, capsys):

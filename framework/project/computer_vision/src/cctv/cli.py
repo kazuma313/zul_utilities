@@ -10,6 +10,7 @@ Gunanya:
 Cara pakai:
     cctv run configs/entrance.yaml --mode both
     cctv run configs/interior.yaml --mode save --start 1000 --end 2500 --stride 3
+    cctv run configs/interior.yaml --mode save --device cpu --stride 3
     cctv check configs/entrance.yaml
 """
 
@@ -56,6 +57,9 @@ def _add_scene_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--source", type=Path, default=None, help="Ganti SOURCE_VIDEO_PATH."
     )
+    parser.add_argument(
+        "--device", default=None, help="Ganti DEVICE, misalnya cpu atau cuda:1."
+    )
 
 
 def describe(scene: SceneConfig) -> dict:
@@ -64,6 +68,7 @@ def describe(scene: SceneConfig) -> dict:
         "kamera": scene.name,
         "video": scene.source.as_posix(),
         "video_ada": scene.source.exists(),
+        "perangkat": scene.settings.DEVICE,
         "zona": [zone.name for zone in scene.zones],
         "garis": [line.name for line in scene.lines],
         "area_diabaikan": len(scene.ignore_polygons),
@@ -74,7 +79,9 @@ def describe(scene: SceneConfig) -> dict:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        scene = load_scene_config(args.base, args.scene, source=args.source)
+        scene = load_scene_config(
+            args.base, args.scene, source=args.source, device=args.device
+        )
     except ConfigError as error:
         print(f"Config tidak valid: {error}", file=sys.stderr)
         return 2
@@ -94,7 +101,12 @@ def main(argv: list[str] | None = None) -> int:
         output_dir=args.output,
     )
     try:
-        summary = run(scene, load_detector(scene.settings), options)
+        detector = load_detector(scene.settings)
+    except (FileNotFoundError, RuntimeError) as error:
+        print(f"Model tidak bisa dimuat: {error}", file=sys.stderr)
+        return 1
+    try:
+        summary = run(scene, detector, options)
     except FileNotFoundError as error:
         print(error, file=sys.stderr)
         return 1

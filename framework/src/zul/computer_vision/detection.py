@@ -120,6 +120,10 @@ def load_model(
     `keypoint` memberi kotak orang dan 17 keypoint COCO. Model lain hanya
     memberi kotak, untuk 80 kelas COCO. Tanpa `weights`, bobot diunduh ke
     folder cache RF-DETR saat pertama dipakai. `half` memakai float16 di GPU.
+
+    `device` None membiarkan RF-DETR memilih: GPU jika ada, selain itu CPU
+    tanpa pesan. Isi "cuda" supaya GPU yang mati menghentikan program
+    dengan RuntimeError, alih-alih berjalan jauh lebih lambat di CPU.
     """
     from ..adapters import rfdetr as rfdetr_adapter
 

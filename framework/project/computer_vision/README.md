@@ -37,7 +37,7 @@ Esensinya berasal dari proyek CCTV toko sepatu di `research/computer_vision`, ya
     uv pip install -e ".[dev]"
     ```
 
-    Perintah itu meng-install Zul dengan extra `detection` dari GitHub, termasuk PyTorch. Di Windows, PyTorch dari PyPI hanya berjalan di CPU.
+    Perintah itu meng-install Zul dengan extra `detection` dari GitHub, termasuk PyTorch. Di Windows, PyTorch dari PyPI hanya berjalan di CPU, jadi tambahkan `--device cpu` ke setiap `cctv run`, atau isi `DEVICE: cpu` di `configs/base.yaml`.
 
 2. Taruh video di `videos/`, lalu salin `configs/entrance.yaml` menjadi config kameramu. Ubah `SOURCE_VIDEO_PATH`, zona, dan garisnya dalam koordinat piksel video itu.
 
@@ -67,6 +67,8 @@ Esensinya berasal dari proyek CCTV toko sepatu di `research/computer_vision`, ya
 
 `--stride N` memproses setiap frame ke-N, dan video hasilnya ditulis dengan fps dibagi N, sehingga durasinya sama dengan sumber. `--start` dan `--end` memilih rentang frame.
 
+`DEVICE` di `configs/base.yaml` bernilai `cuda`. Jika PyTorch tidak menemukan GPU, `cctv run` berhenti dengan pesan "Model tidak bisa dimuat" dan kode keluar 1, alih-alih diam-diam berjalan di CPU yang jauh lebih lambat. Untuk sengaja memakai CPU, tambahkan `--device cpu` atau isi `DEVICE: cpu`. `cctv check` menampilkan perangkat yang akan dipakai di kunci `perangkat`.
+
 Keluaran ditulis ke `outputs/<kamera>/`:
 
 | File | Isi |
@@ -82,6 +84,12 @@ Dengan Docker, mode `save` dipakai karena container tidak punya layar:
 
 ```bash
 docker compose run --rm cctv run configs/interior.yaml --mode save
+```
+
+Di server tanpa GPU NVIDIA, pakai `docker-compose.cpu.yml` dan tambahkan `--device cpu`:
+
+```bash
+docker compose -f docker-compose.cpu.yml run --rm cctv run configs/interior.yaml --mode save --device cpu --stride 3
 ```
 
 ## Mengubah aturan

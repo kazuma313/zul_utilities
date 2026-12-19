@@ -11,7 +11,7 @@ settings:
   CONFIDENCE: 0.2
   DETECT_SIZE: 640
   HALF: true               # float16 di GPU
-  DEVICE: ""               # kosong: GPU jika ada, selain itu CPU
+  DEVICE: cuda             # cuda: GPU NVIDIA, berhenti jika GPU tidak ada; cpu: jauh lebih lambat
 
   # -- pelacakan --
   TRACK_HIGH_THRESHOLD: 0.35

@@ -857,6 +857,21 @@ def test_detect_keeps_wanted_classes_and_drops_duplicate_boxes(monkeypatch):
     assert len(everything) == 3
 
 
+def test_a_cuda_device_without_a_gpu_fails_instead_of_running_on_the_cpu(
+    monkeypatch,
+):
+    pytest.importorskip("rfdetr")
+    from zul.adapters import rfdetr as rfdetr_adapter
+
+    monkeypatch.setattr(rfdetr_adapter.torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(
+        rfdetr_adapter, "model_class", lambda name: pytest.fail("model dibuat")
+    )
+
+    with pytest.raises(RuntimeError, match="device='cuda:1' diminta"):
+        rfdetr_adapter.load_model("keypoint", device="cuda:1")
+
+
 def test_unknown_rfdetr_model_names_are_rejected():
     pytest.importorskip("rfdetr")
     from zul.adapters import rfdetr as rfdetr_adapter
