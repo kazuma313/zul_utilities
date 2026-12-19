@@ -1,7 +1,7 @@
 ---
 name: dokumen-induk
-description: System handbook as numbered HTML pages that always read in the same order - a title, one purpose sentence, a summary, a numbered reading path, then the content, with dates, sources and commits folded away. index.html lists every page, the HTML and PDF reports found in the report folders, the pictures and videos and the glossary, and all of it is searchable. Each page records the commit it describes; the build flags pages whose code changed since then and copies the old committed version of a changed page to archive/. Personal reports only go into index-local.html. One beginner glossary with everyday comparisons, and one HTML page per picture or video. Use whenever the user asks for a handbook, a parent document ("dokumen induk"), system or architecture documentation, a searchable list of reports, or a beginner glossary. The model only fills handbook.json; a script checks it with plain-language repair messages and builds the pages. Standard library only; the commit check and the archive need git.
-version: 1.0.0
+description: System handbook as numbered HTML pages that always read in the same order - a title, one purpose sentence, a summary, a numbered reading path, then the content, with dates, sources and commits folded away. index.html lists every page, the HTML and PDF reports found in the report folders, the pictures and videos and the glossary, and all of it is searchable. Each page records the commit it describes; the build flags pages whose code changed since then and copies the old committed version of a changed page to archive/. Pages can hold a flow picture whose dots follow the measured traffic and a topology picture of how many copies of each part run. Personal reports only go into index-local.html. One beginner glossary with everyday comparisons, and one HTML page per picture or video. Use whenever the user asks for a handbook, a parent document ("dokumen induk"), system or architecture documentation, a searchable list of reports, or a beginner glossary. The model only fills handbook.json; a script checks it with plain-language repair messages and builds the pages. Standard library only; the commit check and the archive need git.
+version: 1.1.0
 license: MIT
 requires:
   python: ">=3.9"
@@ -19,12 +19,13 @@ tools:
   - buat_dokumen_induk_tool (dokumen_induk_skill.py; None without langchain-core)
 scripts:
   - scripts/build_handbook.py (handbook.json -> numbered pages, index.html, glossary.html and media pages; --periksa to check only, --strict, --fetch, -o; also importable - check_spec, prepare, write_site, render_site, page_hash)
+  - scripts/handbook_diagrams.py (the flow and topology blocks: their checks, the SVG and HTML, and the small script that moves the dots)
   - scripts/handbook_library.py (git calls that never search the working folder for git.exe, the commit check, the report library scan and the archive of old versions)
 assets: [contoh/handbook.json, contoh/pictures/plot-map.svg, contoh/reports/]
 env:
   DOKUMEN_INDUK_ROOT: folder that handbook.json must be inside for the Python functions and tools (default the working folder)
 inputs:
-  - handbook.json (shape of contoh/handbook.json; blocks p, list, steps, note, warn, code, table, figure)
+  - handbook.json (shape of contoh/handbook.json; blocks p, list, steps, note, warn, code, table, figure, flow, topology)
 outputs: [html]
 limits:
   summary_points: 2 to 5 (warning)
@@ -36,5 +37,8 @@ limits:
   media_files: png, jpg, jpeg, gif, svg, webp, mp4 or webm inside the folder of handbook.json
   library: team folders inside the folder of handbook.json; HTML and PDF files only
   overwrite: HTML files in the output folder that build_handbook.py did not write are never overwritten
-verified: 2026-12-20 - version 1.0.0 - contoh/handbook.json passes with no warnings and builds 4 pages, index.html, glossary.html and one media page; tests/ cover the page order, the reading path, escaping and unsafe links, every check, the library scan, the local index, the glossary, the media pages, the commit check and the archive in throwaway git repositories, the overwrite guard, the wrapper and the exit codes, and replace every value of the example with odd values to make sure the checks report problems instead of crashing; pages checked in Chromium at desktop width in dark mode and at 240 px in light mode
+  flow_nodes: 2 to 12, one per cell of a 6 by 6 grid, labels of at most 3 lines of 17 letters
+  flow_edges: from and to are two known ids, one arrow per direction, rate is a measured number of 0 or more
+  topology: 1 to 8 tiers of 1 to 12 parts, count 1 to 9999, a source (warning)
+verified: 2026-12-20 - version 1.1.0 - contoh/handbook.json passes with no warnings and builds 4 pages, index.html, glossary.html and one media page; tests/ cover the flow (line width and dots follow the rate, two-way arrows side by side, the tall drawing, escaping, every check) and the topology (one square per copy up to 12, every check), the page order, the reading path, escaping and unsafe links, every check, the library scan, the local index, the glossary, the media pages, the commit check and the archive in throwaway git repositories, the overwrite guard, the wrapper and the exit codes, and replace every value of the example with odd values to make sure the checks report problems instead of crashing; pages checked in Chromium at desktop width in dark and light mode and at 240 and 320 px in light mode, including the moving dots, Pause and Play, and the still start with reduced motion
 ---

@@ -1,6 +1,6 @@
 ---
 name: dokumen-induk
-description: Membuat dokumen induk (system handbook) sebuah sistem sebagai halaman HTML bernomor yang selalu dibaca dengan urutan sama - judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. index.html mendaftar semua halaman, laporan HTML dan PDF dari folder laporan, gambar dan video, dan istilah, dan semuanya bisa dicari. Setiap halaman mencatat commit kode yang dijelaskannya; build memberi tanda pada halaman yang kodenya sudah berubah dan menyimpan versi lama di archive/. Pakai setiap kali pengguna meminta dokumen induk, handbook sistem, dokumentasi arsitektur, atau "dokumen yang menjelaskan cara sistem ini bekerja", juga bila pengguna meminta daftar semua laporan yang bisa dicari atau glossary untuk pemula. Model hanya mengisi handbook.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; cek commit dan arsip butuh git.
+description: Membuat dokumen induk (system handbook) sebuah sistem sebagai halaman HTML bernomor yang selalu dibaca dengan urutan sama - judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. index.html mendaftar semua halaman, laporan HTML dan PDF dari folder laporan, gambar dan video, dan istilah, dan semuanya bisa dicari. Setiap halaman mencatat commit kode yang dijelaskannya; build memberi tanda pada halaman yang kodenya sudah berubah dan menyimpan versi lama di archive/. Halaman bisa memuat gambar alur yang titiknya bergerak mengikuti lalu lintas yang diukur, dan gambar topologi yang menunjukkan berapa salinan setiap komponen berjalan. Pakai setiap kali pengguna meminta dokumen induk, handbook sistem, dokumentasi arsitektur, atau "dokumen yang menjelaskan cara sistem ini bekerja", juga bila pengguna meminta daftar semua laporan yang bisa dicari atau glossary untuk pemula. Model hanya mengisi handbook.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; cek commit dan arsip butuh git.
 ---
 
 # Dokumen induk sistem
@@ -23,12 +23,14 @@ Aturan ini berasal dari permintaan pengguna sendiri. Ikuti semuanya setiap kali 
 8. **Setiap angka ditulis dengan satuannya**, juga di sel tabel: `"380 ms"`, `"3 pods"`, `"2,000 messages"`. Skor 0 sampai 1 ditulis sebagai persen. Kolom nomor urut diberi judul `#`.
 9. **Angka dari sistem yang berjalan dibaca ulang** sebelum disebut sebagai angka saat ini. Catat nama sumbernya dan waktu membacanya di `live`. Di dashboard, pilih satu instance (misalnya satu pod) dan sebut instance itu.
 10. **Setiap gambar dan video punya halaman.** Daftarkan di `media` dengan kegunaannya (`purpose`), apa yang terlihat (`visible`), dan kapan dipakai (`used_when`). Build membuat satu halaman HTML untuk setiap gambar dan video.
-11. **Kalimat pendek dan langsung.** Satu ide per kalimat, di bawah 30 kata, tanpa em dash.
-12. **Jangan menulis password, token, kunci API, alamat server pribadi, atau nama orang** di halaman mana pun.
+11. **Gambar alur mengikuti lalu lintas yang diukur.** Blok `flow` memakai angka `rate` dari alat ukur, dengan satuan (`unit`) dan sumbernya (`source`). Panah yang lebih ramai digambar lebih tebal dan titiknya lebih rapat. Jangan menebak angka; bila belum diukur, tulis alurnya sebagai `steps`.
+12. **Sistem dengan banyak komponen diberi gambar topologi.** Blok `topology` mendaftar apa yang berjalan per lapisan dan berapa salinannya. Sebut asal daftar itu di `source`, misalnya file deploy dan tanggal membacanya.
+13. **Kalimat pendek dan langsung.** Satu ide per kalimat, di bawah 30 kata, tanpa em dash.
+14. **Jangan menulis password, token, kunci API, alamat server pribadi, atau nama orang** di halaman mana pun.
 
 ## Langkah
 
-1. Baca kode yang akan kamu jelaskan, lalu catat hash commit-nya, misalnya dengan `git -C ../app rev-parse --short HEAD`.
+1. Baca kode yang akan kamu jelaskan, lalu catat hash commit-nya, misalnya dengan `git -C ../app rev-parse --short HEAD`. Untuk gambar alur, baca juga angka lalu lintas dari dashboard atau log, lalu catat sumber dan waktunya.
 2. Buat folder dokumen induk, misalnya `docs/handbook/`. Salin `contoh/handbook.json` ke folder itu, lalu isi. Contoh itu menjelaskan sistem fiktif Tanam Kota.
 3. Periksa isinya. Perbaiki semua baris `GAGAL` dan baca baris `PERINGATAN`:
 
@@ -90,12 +92,52 @@ Setiap blok di `blocks` berisi tepat satu kunci:
 | `code` | `{"code": "REMINDER_WORKERS=2"}` |
 | `table` | `{"table": {"title": "...", "columns": ["Step", "p95"], "rows": [["Save the booking", "25 ms"]]}}`. Tambahkan `"live": {"source": "the Booking API board, pod api-1", "read_at": "2026-12-19 08:30"}` untuk angka dari sistem yang berjalan. Kolom yang isinya angka otomatis rata kanan. |
 | `figure` | `{"figure": {"media": "plot-map", "caption": "..."}}`. `media` adalah `slug` dari daftar `media`. |
+| `flow` | `{"flow": {"title": "...", "unit": "per minute", "source": "...", "nodes": [...], "edges": [...]}}`. Isiannya dijelaskan di bawah tabel ini. |
+| `topology` | `{"topology": {"title": "...", "source": "...", "tiers": [...]}}`. Isiannya dijelaskan di bawah tabel ini. |
 
 Tautan memakai `[teks](alamat)`. Alamatnya `https://...`, path relatif seperti `reminders.html`, atau anchor. Bagian halaman punya anchor `#s-1`, `#s-2`, dan seterusnya, lampiran punya `#appendix`, dan istilah setiap halaman ada di `glossary.html#g-SLUG`.
 
 Isian setiap item di `media`: `slug`, `file` (png, jpg, jpeg, gif, svg, webp, mp4, atau webm di dalam folder `handbook.json`), `title`, `purpose`, `visible`, `used_when`, dan `date` bila ada. Teks `visible` juga menjadi teks alt gambar.
 
 Isian setiap item di `glossary`: `page` (slug halaman yang memakai istilah itu), `term`, `meaning`, `comparison`, dan `example`.
+
+### Gambar alur
+
+Isian `flow`:
+
+- `title`: judul gambar, misalnya waktu lalu lintas itu diukur.
+- `unit`: satuan semua `rate`, paling banyak 20 huruf, misalnya `per minute`.
+- `source`: alat ukur, instance, dan waktu angka itu dibaca.
+- `nodes`: 2 sampai 12 komponen. Setiap komponen punya `id` (huruf kecil, angka, dan `-`), `label`, `col`, dan `row`. `label` harus muat di 3 baris berisi paling banyak 17 huruf. `col` dan `row` adalah posisi di grid, 0 sampai 5, dan satu sel hanya untuk satu komponen.
+- `edges`: panahnya. Setiap panah punya `from` dan `to` (dua `id` yang berbeda), `rate` (angka yang diukur, 0 atau lebih), dan `label` (apa yang lewat, paling banyak 40 huruf). Panah dari A ke B dan dari B ke A digambar berdampingan.
+
+```json
+{"flow": {
+  "title": "Traffic on Saturday from 08:00 to 08:30",
+  "unit": "per minute",
+  "source": "the queue board, 2026-12-19 from 08:00 to 08:30",
+  "nodes": [
+    {"id": "api", "label": "Booking API", "col": 0, "row": 0},
+    {"id": "queue", "label": "Reminder queue", "col": 1, "row": 0}
+  ],
+  "edges": [{"from": "api", "to": "queue", "rate": 180, "label": "confirmation messages"}]
+}}
+```
+
+Panah yang lebih ramai digambar lebih tebal dan titiknya lebih rapat. Setiap panah diberi nomor, dan daftar bernomor di bawah gambar menyebut asal, tujuan, isi, dan angka setiap panah. Tombol Pause dan Play menghentikan dan menjalankan titiknya. Bila pembaca mengatur sistem operasinya untuk mengurangi gerakan, titiknya diam sampai Play ditekan.
+
+Gambar tampil dengan ukuran aslinya. Bila grid lebih lebar daripada tingginya, build juga membuat versi tegak dengan kolom dan baris yang ditukar, dan versi itu dipakai saat layar terlalu sempit. Bila layar masih lebih sempit, gambar bisa digeser ke samping di dalam bingkainya.
+
+### Gambar topologi
+
+Isian `topology`:
+
+- `title`: judul gambar.
+- `source`: asal daftar ini, misalnya file deploy dan tanggal membacanya.
+- `tiers`: 1 sampai 8 lapisan, misalnya Web, API, dan Data. Setiap lapisan punya `name` dan `items`, 1 sampai 12 komponen.
+- Setiap komponen punya `label`, `count` (jumlah salinan yang berjalan, 1 sampai 9999), dan `note` bila perlu.
+
+Setiap salinan digambar sebagai satu kotak kecil, paling banyak 12 kotak, lalu sisanya ditulis sebagai `+N`.
 
 ## Batas yang diperiksa
 
@@ -121,6 +163,11 @@ Isian setiap item di `glossary`: `page` (slug halaman yang memakai istilah itu),
 | Halaman satu grup tidak berurutan | | peringatan |
 | Istilah tanpa `comparison` atau `example`, atau tidak muncul di halamannya | | peringatan |
 | File HTML di folder hasil yang bukan buatan skrip ini | tidak ditimpa | GAGAL |
+| `flow.unit` dan `flow.source` | wajib ada; `unit` paling banyak 20 huruf | GAGAL |
+| `flow.nodes` | 2 sampai 12 komponen; `id` tidak dipakai dua kali; satu komponen per sel grid; `label` muat di 3 baris berisi 17 huruf | GAGAL |
+| `flow.edges` | `from` dan `to` adalah dua `id` yang ada; satu panah per arah; `rate` angka 0 atau lebih | GAGAL |
+| `topology.source` | wajib ada | peringatan |
+| `topology.tiers` | 1 sampai 8 lapisan, 1 sampai 12 komponen per lapisan, `count` bilangan bulat 1 sampai 9999 | GAGAL |
 
 Dengan `--strict`, peringatan juga menggagalkan build. Pakai `--strict` di CI.
 

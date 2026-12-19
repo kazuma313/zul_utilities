@@ -36,6 +36,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+import handbook_diagrams as diagrams
 import handbook_library as library
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
@@ -103,6 +104,7 @@ class Context:
     base: Path
     media: dict
     scripts: list[str] = field(default_factory=list)
+    styles: list[str] = field(default_factory=list)
     count: int = 0
 
     def href(self, path: Path) -> str:
@@ -869,6 +871,15 @@ KINDS: dict[str, Kind] = {
     "code": Kind(_check_code, _render_code, _text_of),
     "table": Kind(_check_table, _render_table, _table_text),
     "figure": Kind(_check_figure, _render_figure, _figure_text),
+    "flow": Kind(
+        diagrams.check_flow,
+        diagrams.render_flow,
+        diagrams.flow_text,
+        diagrams.FLOW_SCRIPT,
+    ),
+    "topology": Kind(
+        diagrams.check_topology, diagrams.render_topology, diagrams.topology_text
+    ),
 }
 
 
@@ -1075,6 +1086,7 @@ def render_page(plan: Plan, page, number: int, sign: str, versions, terms) -> st
         f'<meta name="date" content="{as_of}">'
         f'<meta name="handbook-hash" content="{sign}">'
         f'<meta name="handbook-as-of" content="{as_of}">'
+        + "".join(f"<style>{style}</style>" for style in ctx.styles)
     )
     script = "".join(f"<script>{s}</script>" for s in ctx.scripts)
     return _document(spec, f"{page['title']} | {spec['title']}", body, head, script)
@@ -1641,7 +1653,7 @@ CSS = (
     "margin:44px 0 0;padding-top:14px;border-top:1px solid var(--border)}"
     ".pager a{display:flex;flex-direction:column;text-decoration:none}"
     ".pager span{font-size:13px;color:var(--text-2)}"
-    ".foot{margin-top:30px;font-size:13px;color:var(--text-2)}"
+    ".foot{margin-top:30px;font-size:13px;color:var(--text-2)}" + diagrams.STYLE
 )
 FOOT = (
     '<p class="foot">Built by build_handbook.py from handbook.json. To change this '

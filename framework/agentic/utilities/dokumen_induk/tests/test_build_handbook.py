@@ -18,6 +18,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(SKILL.parent.parent))
 import build_handbook as bh  # noqa: E402
+import handbook_diagrams as hd  # noqa: E402
 import handbook_library as hl  # noqa: E402
 from utilities.dokumen_induk import dokumen_induk_skill as skill  # noqa: E402
 
@@ -489,6 +490,281 @@ def test_live_numbers_need_a_source_and_a_reading_time(live):
     )
 
     assert errors[0].startswith("pages[0].sections[0].blocks[0].table.live:")
+
+
+# ---------------------------------------------------------------------------
+# Flow and topology
+# ---------------------------------------------------------------------------
+
+
+def flow(**changes) -> dict:
+    found = {
+        "title": "Traffic on Saturday morning",
+        "unit": "per minute",
+        "source": "the queue board, 2026-12-19 from 08:00 to 08:30",
+        "nodes": [
+            {"id": "web", "label": "Website", "col": 0, "row": 0},
+            {"id": "api", "label": "Booking API", "col": 1, "row": 0},
+            {"id": "queue", "label": "Reminder queue", "col": 2, "row": 0},
+        ],
+        "edges": [
+            {"from": "web", "to": "api", "rate": 180, "label": "booking requests"},
+            {"from": "api", "to": "queue", "rate": 12, "label": "messages"},
+        ],
+    }
+    found.update(changes)
+    return found
+
+
+NODES = flow()["nodes"]
+EDGES = flow()["edges"]
+
+
+def changed(items: list, index: int, **changes) -> list:
+    return [
+        dict(item, **changes) if number == index else item
+        for number, item in enumerate(items)
+    ]
+
+
+def built_page(block: dict, folder: Path) -> str:
+    build(with_block(block), folder, folder / "out")
+    return (folder / "out" / "overview.html").read_text(encoding="utf-8")
+
+
+def drawing(text: str, name: str = "wide") -> str:
+    start = text.index(f'<svg class="{name}"')
+    return text[start : text.index("</svg>", start)]
+
+
+def test_the_example_flow_lists_every_arrow_with_its_number(site):
+    text = read(site, "booking-flow.html")
+    start = text.index('<figure class="flow"')
+    figure = text[start : text.index("</figure>", start)]
+
+    assert figure.count('<g class="edge"') == 10
+    assert drawing(figure).count('<g class="badge">') == 5
+    assert (
+        "<li><b>Reminder queue → Reminder workers</b>: messages taken to send, "
+        "12 per minute.</li>"
+    ) in figure
+    assert "Numbers from the Booking API board for all 3 pods" in figure
+    assert '<button type="button" class="play" hidden>Pause</button>' in figure
+    assert text.count("prefers-reduced-motion") == 1
+    assert "prefers-reduced-motion" not in read(site, "reminders.html")
+
+
+def test_busier_arrows_get_thicker_lines_and_more_dots(tmp_path):
+    busy, quiet = re.findall(
+        r'<g class="edge".*?</g>', drawing(built_page({"flow": flow()}, tmp_path))
+    )
+
+    def width(edge: str) -> float:
+        return float(re.search(r'stroke-width="([\d.]+)"', edge).group(1))
+
+    assert width(busy) > width(quiet)
+    assert busy.count('class="dot"') > quiet.count('class="dot"') >= 1
+
+
+def test_an_arrow_without_traffic_has_no_dots(tmp_path):
+    edges = [{"from": "web", "to": "api", "rate": 0, "label": "nothing yet"}]
+    wide = drawing(built_page({"flow": flow(edges=edges)}, tmp_path))
+
+    assert 'class="dot"' not in wide
+    assert 'stroke-width="1.5"' in wide
+
+
+def test_two_way_arrows_sit_side_by_side_outside_the_boxes(tmp_path):
+    edges = [
+        {"from": "web", "to": "api", "rate": 5, "label": "requests"},
+        {"from": "api", "to": "web", "rate": 5, "label": "answers"},
+    ]
+    wide = drawing(built_page({"flow": flow(edges=edges)}, tmp_path))
+    (x1, y1, x2, y2), (u1, v1, u2, v2) = [
+        tuple(map(float, line.split()))
+        for line in re.findall(r'data-line="([^"]+)"', wide)
+    ]
+    left, right = hd.CELL_W / 2, hd.CELL_W * 1.5
+
+    assert y1 == y2 and v1 == v2 and abs(y1 - v1) == 2 * hd.OFFSET
+    assert x1 < x2 and u1 > u2
+    assert x1 > left + hd.BOX_W / 2 and x2 < right - hd.BOX_W / 2
+
+
+def test_only_flows_wider_than_tall_get_a_tall_drawing_too(tmp_path):
+    column = flow(
+        nodes=[dict(node, col=0, row=index) for index, node in enumerate(NODES)]
+    )
+    data = spec(
+        page(
+            sections=[
+                {"title": "Parts", "blocks": [{"flow": flow()}, {"flow": column}]}
+            ]
+        )
+    )
+    build(data, tmp_path, tmp_path / "out")
+    text = (tmp_path / "out" / "overview.html").read_text(encoding="utf-8")
+    first, second = text.split('<figure class="flow"')[1:]
+    markers = re.findall(r'<marker id="([^"]+)"', text)
+
+    assert '<svg class="tall"' in first and '<svg class="tall"' not in second
+    assert text.count("@container") == 1
+    assert len(markers) == len(set(markers)) == 6
+    assert text.count(hd.FLOW_SCRIPT) == 1
+
+
+def test_flow_labels_are_escaped(tmp_path):
+    text = built_page(
+        {
+            "flow": flow(
+                title="<i>Saturday</i>", nodes=changed(NODES, 0, label="<i>Web</i>")
+            )
+        },
+        tmp_path,
+    )
+
+    assert "<i>" not in text
+    assert "&lt;i&gt;Web&lt;/i&gt;" in text
+    assert "&lt;i&gt;Saturday&lt;/i&gt;" in text
+
+
+def test_labels_wrap_at_spaces():
+    assert hd.wrap("Booking API") == ["Booking API"]
+    assert hd.wrap("Reminder queue for every garden") == [
+        "Reminder queue",
+        "for every garden",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"unit": ""}, "unit: tulis satuan rate"),
+        ({"unit": "messages per minute per pod"}, "unit: paling banyak 20 huruf"),
+        ({"source": None}, "source: tulis asal angka rate"),
+        ({"nodes": NODES[:1]}, "nodes: tulis 2 sampai 12 komponen"),
+        ({"nodes": changed(NODES, 0, id="Web")}, "id: pakai huruf kecil"),
+        ({"nodes": changed(NODES, 1, id="web")}, "'web' sudah dipakai"),
+        ({"nodes": changed(NODES, 1, col=0)}, "col 0 dan row 0 sudah dipakai"),
+        ({"nodes": changed(NODES, 0, col=6)}, "bilangan bulat 0 sampai 5"),
+        ({"nodes": changed(NODES, 0, row=True)}, "bilangan bulat 0 sampai 5"),
+        ({"nodes": changed(NODES, 0, label="Supercalifragilistic")}, "muat di 3 baris"),
+        (
+            {
+                "nodes": changed(
+                    NODES,
+                    0,
+                    label="Reminder worker that sends every confirmation email",
+                )
+            },
+            "muat di 3 baris",
+        ),
+        ({"edges": []}, "edges: tulis minimal satu panah"),
+        ({"edges": changed(EDGES, 0, to="db")}, "from dan to harus id komponen"),
+        ({"edges": changed(EDGES, 0, to="web")}, "dua komponen yang berbeda"),
+        ({"edges": [*EDGES, EDGES[0]]}, "panah dari web ke api sudah ada"),
+        ({"edges": changed(EDGES, 0, rate=-1)}, "rate: tulis angka yang diukur"),
+        ({"edges": changed(EDGES, 0, rate=True)}, "rate: tulis angka yang diukur"),
+        ({"edges": changed(EDGES, 0, rate="180")}, "rate: tulis angka yang diukur"),
+        ({"edges": changed(EDGES, 0, label="")}, "tulis apa yang lewat di panah ini"),
+    ],
+)
+def test_flow_problems_are_named(changes, message):
+    errors, _ = problems(with_block({"flow": flow(**changes)}))
+
+    assert any(message in error for error in errors), errors
+
+
+def topology(**changes) -> dict:
+    found = {
+        "title": "What runs in production",
+        "source": "deploy/production.yaml, read on 2026-12-19",
+        "tiers": [
+            {"name": "API", "items": [{"label": "Booking API pod", "count": 3}]},
+            {
+                "name": "Jobs",
+                "items": [
+                    {"label": "Reminder worker", "count": 20, "note": "One per garden."}
+                ],
+            },
+        ],
+    }
+    found.update(changes)
+    return found
+
+
+def test_the_topology_draws_one_square_per_copy_up_to_twelve(tmp_path):
+    text = built_page({"topology": topology()}, tmp_path)
+    api, jobs = re.findall(
+        r'<span class="sqs" aria-hidden="true">(.*?)</span><b>', text
+    )
+
+    assert api.count('class="sq"') == 3 and "more" not in api
+    assert jobs.count('class="sq"') == 12 and '<span class="more">+8</span>' in jobs
+    assert "<b>20 × Reminder worker</b>" in text
+    assert '<span class="what">One per garden.</span>' in text
+    assert "Source: deploy/production.yaml, read on 2026-12-19." in text
+
+
+def test_a_topology_without_a_source_warns_and_shows_no_source_line(tmp_path):
+    data = topology(source=None)
+    errors, warnings = problems(with_block({"topology": data}))
+    text = built_page({"topology": data}, tmp_path)
+
+    assert errors == []
+    assert any(
+        "topology.source: tulis asal daftar ini" in warning for warning in warnings
+    )
+    assert "Source:" not in text
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"title": ""}, "title: tulis judul gambar"),
+        ({"source": ""}, "source: harus berupa teks"),
+        ({"tiers": []}, "tiers: tulis 1 sampai 8 lapisan"),
+        (
+            {"tiers": [{"name": "", "items": [{"label": "pod", "count": 1}]}]},
+            "nama lapisan",
+        ),
+        (
+            {"tiers": [{"name": "API", "items": []}]},
+            "items: tulis 1 sampai 12 komponen",
+        ),
+        (
+            {"tiers": [{"name": "API", "items": [{"count": 1}]}]},
+            "label: tulis nama komponen",
+        ),
+        (
+            {"tiers": [{"name": "API", "items": [{"label": "pod", "count": 0}]}]},
+            "count: tulis jumlah salinan",
+        ),
+        (
+            {"tiers": [{"name": "API", "items": [{"label": "pod", "count": 1.5}]}]},
+            "count: tulis jumlah salinan",
+        ),
+        (
+            {
+                "tiers": [
+                    {"name": "API", "items": [{"label": "pod", "count": 1, "note": ""}]}
+                ]
+            },
+            "note: harus berupa teks",
+        ),
+    ],
+)
+def test_topology_problems_are_named(changes, message):
+    errors, _ = problems(with_block({"topology": topology(**changes)}))
+
+    assert any(message in error for error in errors), errors
+
+
+def test_flow_and_topology_words_are_searchable(site):
+    text = read(site, "index.html")
+
+    assert "messages taken to send" in text
+    assert "holds the reminder queue" in text
 
 
 # ---------------------------------------------------------------------------

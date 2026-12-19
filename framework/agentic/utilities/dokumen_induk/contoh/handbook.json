@@ -32,15 +32,30 @@
         {
           "title": "The parts of the system",
           "blocks": [
-            {"p": "Four parts do the work. The table lists what each part does and how many copies run in production."},
+            {"p": "Four parts do the work. The table lists what each part does."},
             {"table": {
-              "title": "Parts of Tanam Kota in production, December 2026",
-              "columns": ["Part", "What it does", "Copies"],
+              "title": "What each part of Tanam Kota does",
+              "columns": ["Part", "What it does"],
               "rows": [
-                ["Website", "Shows the plot map and the booking form", "2 web servers"],
-                ["Booking API", "Checks that a plot is free and saves the booking", "3 pods"],
-                ["Database", "Keeps gardens, plots, bookings and gardeners", "1 server and 1 replica"],
-                ["Reminder worker", "Sends reminder messages from a queue", "2 workers"]
+                ["Website", "Shows the plot map and the booking form"],
+                ["Booking API", "Checks that a plot is free and saves the booking"],
+                ["Database", "Keeps gardens, plots, bookings and gardeners"],
+                ["Reminder worker", "Sends reminder messages from a queue"]
+              ]
+            }},
+            {"p": "The next picture shows how many copies of each part run in production. Each small square is one running copy."},
+            {"topology": {
+              "title": "What runs Tanam Kota in production, December 2026",
+              "source": "deploy/production.yaml, read on 2026-12-19",
+              "tiers": [
+                {"name": "Web", "items": [{"label": "Web server", "count": 2}]},
+                {"name": "API", "items": [{"label": "Booking API pod", "count": 3}]},
+                {"name": "Data", "items": [
+                  {"label": "Database server", "count": 1, "note": "Keeps the main copy of the data."},
+                  {"label": "Database replica", "count": 1, "note": "Takes over if the main server fails."},
+                  {"label": "Redis", "count": 1, "note": "Holds the reminder queue."}
+                ]},
+                {"name": "Background jobs", "items": [{"label": "Reminder worker", "count": 2}]}
               ]
             }},
             {"figure": {"media": "plot-map", "caption": "The website draws a map like this for each garden."}}
@@ -61,7 +76,8 @@
       "summary": [
         "A booking passes the website, the booking API and the database in under one second.",
         "A database lock stops two gardeners from booking the same plot.",
-        "The confirmation email is sent later by the reminder worker, through a queue."
+        "The confirmation email is sent later by the reminder worker, through a queue.",
+        "On Saturday mornings, confirmation messages arrive faster than the workers can send them."
       ],
       "sources": ["`api/bookings/create.py`", "`api/tests/test_double_booking.py`"],
       "sections": [
@@ -99,6 +115,32 @@
               ],
               "live": {"source": "the Booking API board, pod api-1", "read_at": "2026-12-19 08:30"}
             }}
+          ]
+        },
+        {
+          "title": "Traffic on a Saturday morning",
+          "blocks": [
+            {"p": "New plots open at 08:00 on Saturday, so bookings arrive faster than at any other time. The picture follows that traffic through the system."},
+            {"flow": {
+              "title": "Traffic through Tanam Kota on Saturday from 08:00 to 08:30",
+              "unit": "per minute",
+              "source": "the Booking API board for all 3 pods and the queue board, 2026-12-19 from 08:00 to 08:30",
+              "nodes": [
+                {"id": "web", "label": "Website", "col": 0, "row": 0},
+                {"id": "api", "label": "Booking API", "col": 1, "row": 0},
+                {"id": "db", "label": "Database", "col": 2, "row": 0},
+                {"id": "queue", "label": "Reminder queue", "col": 1, "row": 1},
+                {"id": "worker", "label": "Reminder workers", "col": 2, "row": 1}
+              ],
+              "edges": [
+                {"from": "web", "to": "api", "rate": 180, "label": "booking requests"},
+                {"from": "api", "to": "db", "rate": 180, "label": "locked and saved bookings"},
+                {"from": "api", "to": "web", "rate": 180, "label": "answers to the website"},
+                {"from": "api", "to": "queue", "rate": 180, "label": "confirmation messages"},
+                {"from": "queue", "to": "worker", "rate": 12, "label": "messages taken to send"}
+              ]
+            }},
+            {"p": "The queue gets 180 messages per minute, but the workers take only 12 per minute. The rest wait, so confirmation emails arrive late on Saturday morning."}
           ]
         }
       ],
