@@ -1,0 +1,222 @@
+{
+  "title": "Tanam Kota system handbook",
+  "about": "How the Tanam Kota plot-booking system works and how to keep it running. This is a fictional example. Start with page 1 if you are new.",
+  "as_of": "2026-12-20",
+  "lang": "en",
+  "library": {"team": ["reports"]},
+  "pages": [
+    {
+      "slug": "overview",
+      "group": "Start here",
+      "title": "What Tanam Kota does and what runs it",
+      "lead": "This page explains what Tanam Kota does for gardeners and which parts keep it running.",
+      "summary": [
+        "Tanam Kota lets people in a city book a garden plot for one growing season.",
+        "A website, an API, a database and a reminder worker do the work.",
+        "Saturday mornings are the busiest time, because new plots open at 08:00."
+      ],
+      "scope": "The website, the booking API, the database and the reminder worker. Payments go through a separate provider and are not covered here.",
+      "sources": ["`api/README.md`", "`deploy/production.yaml`"],
+      "sections": [
+        {
+          "title": "What gardeners can do",
+          "blocks": [
+            {"p": "A gardener opens the website, picks a garden, and sees a map of its plots. Free plots can be booked for the next season."},
+            {"list": [
+              "Book a free plot and get a confirmation email.",
+              "Get a reminder message one day before each watering shift.",
+              "Give the plot back before the season starts."
+            ]}
+          ]
+        },
+        {
+          "title": "The parts of the system",
+          "blocks": [
+            {"p": "Four parts do the work. The table lists what each part does and how many copies run in production."},
+            {"table": {
+              "title": "Parts of Tanam Kota in production, December 2026",
+              "columns": ["Part", "What it does", "Copies"],
+              "rows": [
+                ["Website", "Shows the plot map and the booking form", "2 web servers"],
+                ["Booking API", "Checks that a plot is free and saves the booking", "3 pods"],
+                ["Database", "Keeps gardens, plots, bookings and gardeners", "1 server and 1 replica"],
+                ["Reminder worker", "Sends reminder messages from a queue", "2 workers"]
+              ]
+            }},
+            {"figure": {"media": "plot-map", "caption": "The website draws a map like this for each garden."}}
+          ]
+        }
+      ],
+      "references": [
+        {"title": "Map of the plots at Kebun Melati", "media": "plot-map", "date": "2026-11-02"},
+        {"title": "Load test of the booking API", "file": "reports/2026-11-20-load-test/report.html", "date": "2026-11-20"}
+      ],
+      "history": [{"date": "2026-12-20", "change": "First version."}]
+    },
+    {
+      "slug": "booking-flow",
+      "group": "How it works",
+      "title": "How a plot booking moves through the system",
+      "lead": "This page follows one booking from the plot map to the confirmation email.",
+      "summary": [
+        "A booking passes the website, the booking API and the database in under one second.",
+        "A database lock stops two gardeners from booking the same plot.",
+        "The confirmation email is sent later by the reminder worker, through a queue."
+      ],
+      "sources": ["`api/bookings/create.py`", "`api/tests/test_double_booking.py`"],
+      "sections": [
+        {
+          "title": "From the map to a confirmed plot",
+          "blocks": [
+            {"steps": [
+              "The gardener picks a free plot on the map and presses Book.",
+              "The website sends the booking to the booking API.",
+              "The API locks the plot row in the database and checks that the plot is still free.",
+              "The API saves the booking, releases the lock and answers the website.",
+              "The API puts a confirmation message in the reminder queue."
+            ]}
+          ]
+        },
+        {
+          "title": "When two people want the same plot",
+          "blocks": [
+            {"p": "On Saturday mornings, many gardeners press Book on the same plot within one second. The lock makes the second booking wait until the first one is saved."},
+            {"p": "The second gardener then sees that the plot is taken and gets a list of free plots nearby."},
+            {"note": "**Source:** the booking code in `api/bookings/create.py` and the test in `api/tests/test_double_booking.py`."}
+          ]
+        },
+        {
+          "title": "How fast it is",
+          "blocks": [
+            {"p": "The table shows how long one booking takes on a Saturday morning. The numbers come from one API pod, so they do not mix pods."},
+            {"table": {
+              "title": "Time to save one booking on Saturday morning, pod api-1",
+              "columns": ["Step", "Median", "p95"],
+              "rows": [
+                ["Check and lock the plot", "12 ms", "40 ms"],
+                ["Save the booking", "8 ms", "25 ms"],
+                ["Whole request", "120 ms", "380 ms"]
+              ],
+              "live": {"source": "the Booking API board, pod api-1", "read_at": "2026-12-19 08:30"}
+            }}
+          ]
+        }
+      ],
+      "references": [
+        {"title": "Load test of the booking API", "file": "reports/2026-11-20-load-test/report.html", "date": "2026-11-20", "note": "Measured how many bookings per minute 3 pods can take."}
+      ],
+      "history": [{"date": "2026-12-20", "change": "First version."}]
+    },
+    {
+      "slug": "reminders",
+      "group": "How it works",
+      "title": "How reminder messages are sent",
+      "lead": "This page explains how confirmation emails and watering reminders leave the system.",
+      "summary": [
+        "Every message waits in a Redis queue until a reminder worker sends it.",
+        "Two workers send messages, and each one sends about 6 messages per minute.",
+        "Restarting a worker during the Saturday rush delays reminders, so restart it after 11:00."
+      ],
+      "sources": ["`worker/send.py`", "`deploy/production.yaml`"],
+      "sections": [
+        {
+          "title": "Where a message waits",
+          "blocks": [
+            {"p": "The booking API and a nightly job put messages in a Redis list called `reminders`. A message stays there until a worker takes it."},
+            {"code": "REMINDER_QUEUE=reminders\nREMINDER_WORKERS=2\nREMINDER_SEND_TIMEOUT=10s"}
+          ]
+        },
+        {
+          "title": "How a worker sends a message",
+          "blocks": [
+            {"steps": [
+              "The worker takes the oldest message from the queue.",
+              "It sends the email or text message through the message provider.",
+              "If the provider does not answer within 10 seconds, the worker puts the message back at the end of the queue."
+            ]}
+          ]
+        },
+        {
+          "title": "Restarting a worker",
+          "blocks": [
+            {"warn": "Do not restart the workers between 08:00 and 11:00 on Saturday. Messages wait longer during a restart, and gardeners miss their watering reminders."},
+            {"p": "Outside that time, restart one worker at a time and check that the queue gets shorter. The [checks for slow bookings](on-call.html#s-1) show where to read the queue length."}
+          ]
+        }
+      ],
+      "references": [
+        {"title": "Reminders were up to 3 hours late on 6 December", "file": "reports/2026-12-08-late-reminders/report.html", "date": "2026-12-08"}
+      ],
+      "history": [{"date": "2026-12-20", "change": "First version."}]
+    },
+    {
+      "slug": "on-call",
+      "group": "Running it",
+      "title": "What to check when bookings slow down",
+      "lead": "This page gives the on-call person a short order of checks for slow bookings.",
+      "summary": [
+        "Check the API pods first, then the database, then the reminder queue.",
+        "Most slow Saturdays in 2026 came from too few API pods, not from the database.",
+        "Write down the time and the numbers you read, so the next person can compare."
+      ],
+      "sources": ["`docs/alerts.md`", "the load test of 2026-11-20"],
+      "sections": [
+        {
+          "title": "Checks in order",
+          "blocks": [
+            {"steps": [
+              "Open the Booking API board and pick one pod, for example api-1.",
+              "If p95 is above 1,000 ms, add one API pod and wait 5 minutes.",
+              "If p95 stays high, read the database CPU. Above 80% means the database is the bottleneck.",
+              "Read the reminder queue length. Above 2,000 messages means the workers are behind."
+            ]}
+          ]
+        },
+        {
+          "title": "Numbers that call for action",
+          "blocks": [
+            {"p": "The limits come from the load test of 2026-11-20. Each column holds one measure, so its numbers share one unit."},
+            {"table": {
+              "title": "Normal values and action limits, from the load test of 2026-11-20",
+              "columns": ["Level", "API p95, one pod", "Database CPU", "Reminder queue"],
+              "rows": [
+                ["Normal", "380 ms", "35%", "50 messages"],
+                ["Act now", "1,000 ms", "80%", "2,000 messages"]
+              ]
+            }}
+          ]
+        },
+        {
+          "title": "After you fix it",
+          "blocks": [
+            {"p": "Write a short note in the on-call log. Include the time, the board you read, the pod you picked and the numbers you saw."}
+          ]
+        }
+      ],
+      "history": [{"date": "2026-12-20", "change": "First version."}]
+    }
+  ],
+  "media": [
+    {
+      "slug": "plot-map",
+      "file": "pictures/plot-map.svg",
+      "title": "Map of the plots at Kebun Melati",
+      "purpose": "Shows how the website draws the plots of one garden, so you can match a plot code to its place.",
+      "visible": "Twelve plots in three rows, A to C, beside the main path. Seven plots are booked and drawn filled, and five are free.",
+      "used_when": "Use it when a gardener reports a wrong plot on the map, or when you add plots to a garden.",
+      "date": "2026-11-02"
+    }
+  ],
+  "glossary": [
+    {"page": "overview", "term": "API", "meaning": "A door that other programs use to ask the system for something, such as saving a booking.", "comparison": "Like the counter at a post office: you hand in a form and get a receipt without going into the back room.", "example": "The website sends each booking to the booking API, which checks the plot and saves it."},
+    {"page": "overview", "term": "pod", "meaning": "One running copy of a program on the servers.", "comparison": "Like one cashier at a shop. More cashiers serve more people at the same time.", "example": "Production runs 3 pods of the booking API."},
+    {"page": "overview", "term": "replica", "meaning": "A second database server that keeps an up-to-date copy of the first one.", "comparison": "Like a copy of the plot register kept in a second office, in case the first office closes.", "example": "If the main database server fails, the replica takes over."},
+    {"page": "booking-flow", "term": "lock", "meaning": "A short hold on one row in the database, so only one request can change it at a time.", "comparison": "Like the occupied sign on a fitting room door.", "example": "The booking API locks the plot row while it checks that the plot is free."},
+    {"page": "booking-flow", "term": "p95", "meaning": "The time that 95 out of 100 requests stay under.", "comparison": "Sort 100 people at a ticket office by how long they waited. p95 is the wait of person number 95.", "example": "For the whole booking request, p95 is 380 ms on pod api-1."},
+    {"page": "booking-flow", "term": "queue", "meaning": "A list of jobs that wait their turn, oldest first.", "comparison": "Like numbered tickets at a bank: people are called in the order they arrived.", "example": "The API puts each confirmation message in the reminder queue."},
+    {"page": "reminders", "term": "worker", "meaning": "A program that does slow jobs in the background, so the website does not have to wait.", "comparison": "Like the sorting room of a post office: the counter takes your letter at once, and the sorting room sends it later.", "example": "The reminder worker takes messages from the queue and sends them."},
+    {"page": "reminders", "term": "Redis", "meaning": "A fast program that keeps small pieces of data in memory. Here it holds the reminder queue.", "comparison": "Like a notice board by the door that everyone can read and update quickly.", "example": "The reminder queue is a Redis list called reminders."},
+    {"page": "on-call", "term": "on-call", "meaning": "The person who answers alerts for the system this week.", "comparison": "Like the pharmacy that stays open at night: one place is ready to help outside normal hours.", "example": "The on-call person follows the checks on this page when bookings are slow."},
+    {"page": "on-call", "term": "CPU", "meaning": "The part of a server that does the computing. Its use is shown as a percentage.", "comparison": "Like the share of checkout lanes in use at a supermarket.", "example": "Database CPU above 80% means the database is the bottleneck."}
+  ]
+}

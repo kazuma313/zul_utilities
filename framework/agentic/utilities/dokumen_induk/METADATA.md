@@ -1,0 +1,40 @@
+---
+name: dokumen-induk
+description: System handbook as numbered HTML pages that always read in the same order - a title, one purpose sentence, a summary, a numbered reading path, then the content, with dates, sources and commits folded away. index.html lists every page, the HTML and PDF reports found in the report folders, the pictures and videos and the glossary, and all of it is searchable. Each page records the commit it describes; the build flags pages whose code changed since then and copies the old committed version of a changed page to archive/. Personal reports only go into index-local.html. One beginner glossary with everyday comparisons, and one HTML page per picture or video. Use whenever the user asks for a handbook, a parent document ("dokumen induk"), system or architecture documentation, a searchable list of reports, or a beginner glossary. The model only fills handbook.json; a script checks it with plain-language repair messages and builds the pages. Standard library only; the commit check and the archive need git.
+version: 1.0.0
+license: MIT
+requires:
+  python: ">=3.9"
+  pip: []                      # standard library only
+  optional:
+    - git (commit check and archive of old versions)
+    - langchain-core (only for the tools periksa_dokumen_induk_tool and buat_dokumen_induk_tool)
+  model: none                  # no language model in the script; the agent fills handbook.json
+entry: dokumen_induk_skill.py
+functions:
+  - periksa_dokumen_induk(path, strict) -> str (PERINGATAN and GAGAL lines, then LOLOS or BELUM LOLOS)
+  - buat_dokumen_induk(path, strict, fetch) -> str (the pages next to handbook.json, or the problems)
+tools:
+  - periksa_dokumen_induk_tool (dokumen_induk_skill.py; None without langchain-core)
+  - buat_dokumen_induk_tool (dokumen_induk_skill.py; None without langchain-core)
+scripts:
+  - scripts/build_handbook.py (handbook.json -> numbered pages, index.html, glossary.html and media pages; --periksa to check only, --strict, --fetch, -o; also importable - check_spec, prepare, write_site, render_site, page_hash)
+  - scripts/handbook_library.py (git calls that never search the working folder for git.exe, the commit check, the report library scan and the archive of old versions)
+assets: [contoh/handbook.json, contoh/pictures/plot-map.svg, contoh/reports/]
+env:
+  DOKUMEN_INDUK_ROOT: folder that handbook.json must be inside for the Python functions and tools (default the working folder)
+inputs:
+  - handbook.json (shape of contoh/handbook.json; blocks p, list, steps, note, warn, code, table, figure)
+outputs: [html]
+limits:
+  summary_points: 2 to 5 (warning)
+  sentence_words: 30 (warning)
+  table_columns: 4 (warning)
+  table_cells: 'a number needs its unit in the cell; row-number columns titled # or No are not checked (warning)'
+  table_units: one unit per column (warning)
+  live_numbers: a source and a read_at time (YYYY-MM-DD HH:MM) are required
+  media_files: png, jpg, jpeg, gif, svg, webp, mp4 or webm inside the folder of handbook.json
+  library: team folders inside the folder of handbook.json; HTML and PDF files only
+  overwrite: HTML files in the output folder that build_handbook.py did not write are never overwritten
+verified: 2026-12-20 - version 1.0.0 - contoh/handbook.json passes with no warnings and builds 4 pages, index.html, glossary.html and one media page; tests/ cover the page order, the reading path, escaping and unsafe links, every check, the library scan, the local index, the glossary, the media pages, the commit check and the archive in throwaway git repositories, the overwrite guard, the wrapper and the exit codes, and replace every value of the example with odd values to make sure the checks report problems instead of crashing; pages checked in Chromium at desktop width in dark mode and at 240 px in light mode
+---
