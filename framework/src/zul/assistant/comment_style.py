@@ -334,13 +334,30 @@ def describe(finding: Finding) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Exit 0 jika semua lolos, 1 jika ada paragraf yang belum anak tangga.
+
+    Exit 2 jika ada path yang tidak ada atau tidak satu pun file Python yang
+    diperiksa. Pemeriksaan yang tidak memeriksa apa pun tidak dianggap lolos.
+    """
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("targets", nargs="+", help="File atau folder Python.")
     parser.add_argument("--fix", action="store_true", help="Lipat ulang barisnya.")
     options = parser.parse_args(argv)
 
+    missing = [target for target in options.targets if not Path(target).exists()]
+    for target in missing:
+        print(f"{target}: path ini tidak ada, jadi tidak diperiksa")
+    if missing:
+        print(f"\n{len(missing)} path tidak ada. Perbaiki path-nya lalu ulangi.")
+        return 2
+
+    files = python_files(options.targets)
+    if not files:
+        print("Tidak ada file Python di path ini, jadi tidak ada yang diperiksa.")
+        return 2
+
     remaining = 0
-    for path in python_files(options.targets):
+    for path in files:
         findings = check_file(path)
 
         if options.fix and findings:
@@ -353,10 +370,15 @@ def main(argv: list[str] | None = None) -> int:
             remaining += 1
 
     if remaining:
-        print(f"\n{remaining} paragraf komentar belum berbentuk anak tangga.")
+        print(
+            f"\n{remaining} paragraf komentar belum berbentuk anak tangga"
+            f" ({len(files)} file diperiksa)."
+        )
         return 1
 
-    print("Semua paragraf komentar berbentuk anak tangga.")
+    print(
+        f"{len(files)} file diperiksa. Semua paragraf komentar berbentuk anak tangga."
+    )
     return 0
 
 

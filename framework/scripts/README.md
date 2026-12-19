@@ -15,6 +15,6 @@ uv run python framework/scripts/comment_style.py --fix
 uv run python framework/scripts/mask_api_keys.py --dry-run
 ```
 
-`--fix` melipat ulang paragraf yang bisa dilipat. Jika pemeriksa menyebut "ubah kalimatnya", ganti satu atau dua kata sampai lolos.
+`--fix` melipat ulang paragraf yang bisa dilipat. Jika pemeriksa menyebut "ubah kalimatnya", ganti satu atau dua kata sampai lolos. Path yang tidak ada, atau folder tanpa file Python, membuat pemeriksa berhenti dengan kode keluar 2.
 
 Script untuk dokumentasi dan blog ada di [`docs/tools/`](../../docs/tools/).

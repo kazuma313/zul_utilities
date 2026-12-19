@@ -158,6 +158,8 @@ uv run python framework/scripts/comment_style.py --fix
 
 Jika pemeriksa melaporkan "ubah kalimatnya", tidak ada pelipatan yang pas untuk kalimat itu. Ganti satu atau dua kata sampai pemeriksa lolos.
 
+Hasil yang lolos menyebut jumlah file yang diperiksa, misalnya "228 file diperiksa". Jika path yang diberikan tidak ada, atau tidak berisi file Python, pemeriksa berhenti dengan kode keluar 2. Dengan begitu, salah ketik path tidak terlihat sebagai pemeriksaan yang lolos.
+
 Folder kosong di template juga punya `__init__.py` berisi docstring: apa yang seharusnya ditaruh di sana, beserta contohnya.
 
 ## Menulis dokumentasi
