@@ -133,7 +133,7 @@ def test_a_chart_keeps_only_numbers_from_the_source():
         {"layout": "cover", "title": "Paylater", "presenter": "Dr. Andi Rahman"},
         {"layout": "stat_chart", "title": "Temuan", "chart": {"series": [{"values": [5, 7, 3]}]}},
         {"layout": "chart", "title": "Alasan", "chart": {"series": [{"values": [54, 31, 15]}]}},
-        {"layout": "closing", "title": "Terima Kasih", "subtitle": "Kontak: fakultas@unimed.ac.id | Sampai jumpa."}]})
+        {"layout": "closing", "title": "Terima Kasih", "subtitle": "Kontak: fakultas@kampus.example | Sampai jumpa."}]})
     fixed, removed = deck.drop_invented(raw, SOURCE)
     slides = json.loads(fixed)["slides"]
     assert [s["title"] for s in slides] == ["Paylater", "Alasan", "Terima Kasih"] and len(removed) == 3

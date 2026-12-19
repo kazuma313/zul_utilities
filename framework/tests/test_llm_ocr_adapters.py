@@ -199,7 +199,7 @@ def test_ai_service_chat_returns_chat_response(full_service):
         "total_tokens": 7,
     }
     assert full_service.created["chat"] == {
-        "base_url": "https://llmservice.air.id",
+        "base_url": "https://llm.example.invalid",
         "api_key": "llm-key",
         "model": "qwen-config",
         "temperature": 0.1,

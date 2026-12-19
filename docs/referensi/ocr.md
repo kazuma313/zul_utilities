@@ -23,7 +23,7 @@ Lokasi: `zul.utilities.OCR.docling_OCR`.
 | Nama | Nilai | Keterangan |
 |---|---|---|
 | `DEFAULT_VLM_MODEL` | Nama model di server internal | Nama model yang dipakai `create_default` jika `DOCLING_VLM_MODEL` tidak diset. |
-| `DEFAULT_VLM_URL` | Alamat server internal | URL endpoint yang dipakai `create_default` jika `DOCLING_VLM_URL` tidak diset. |
+| `DEFAULT_VLM_URL` | `"https://llm.example.invalid/chat/completions"` | URL endpoint yang dipakai `create_default` jika `DOCLING_VLM_URL` tidak diset. Nilai ini alamat contoh yang tidak bisa dihubungi, jadi set `DOCLING_VLM_URL` sebelum memanggil `create_default`. |
 | `RESPONSE_FORMATS` | `dict` | Pemetaan nilai `response_format` ke `ResponseFormat` milik Docling. Lihat tabel berikut. |
 
 Kunci `RESPONSE_FORMATS` adalah nilai yang diterima parameter `response_format`:

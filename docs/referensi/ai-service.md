@@ -36,7 +36,7 @@ Pengaturan chat model. Di file config, isinya berada di bawah kunci `llm`.
 
 | Field | Tipe | Default | Environment variable | Keterangan |
 |---|---|---|---|---|
-| `base_url` | `str` | Alamat server internal | `LLM_BASE_URL` | Endpoint chat model yang kompatibel dengan OpenAI. |
+| `base_url` | `str` | `"https://llm.example.invalid"` | `LLM_BASE_URL` | Endpoint chat model yang kompatibel dengan OpenAI. Nilai bawaannya alamat contoh yang tidak bisa dihubungi, jadi isi dengan alamat server-mu. |
 | `api_key` | `SecretStr` | `""` | `LLM_API_KEY` | API key. Wajib diisi lewat file atau environment. |
 | `model` | `str` | `"qwen2-32B-Instruct-resolved"` | `LLM_MODEL` | Nama model. |
 | `temperature` | `float` | `0.1` | `LLM_TEMPERATURE` | Keacakan keluaran, antara 0.0 dan 2.0. |

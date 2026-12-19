@@ -41,7 +41,7 @@ class LLMConfig:
     """Configuration for LLM model"""
 
     base_url: str = field(
-        default_factory=lambda: os.getenv("LLM_BASE_URL", "https://llmservice.air.id")
+        default_factory=lambda: os.getenv("LLM_BASE_URL", "https://llm.example.invalid")
     )
     api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""))
     model: str = field(

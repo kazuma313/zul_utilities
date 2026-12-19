@@ -114,7 +114,7 @@ class LLMConfig(BaseModel):
     """
 
     base_url: str = Field(
-        default="https://llmservice.air.id",
+        default="https://llm.example.invalid",
         description="API endpoint URL for the LLM.",
     )
     # SecretStr menyembunyikan nilainya dari log dan repr. Untuk mendapatkan

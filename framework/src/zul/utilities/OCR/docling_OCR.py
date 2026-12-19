@@ -46,7 +46,7 @@ from zul.adapters import docling as docling_adapter
 #
 
 DEFAULT_VLM_MODEL = "ops/Qwen3-VL-8B-Instruct"
-DEFAULT_VLM_URL = "https://llmservice.air.id/chat/completions"
+DEFAULT_VLM_URL = "https://llm.example.invalid/chat/completions"
 
 # --------------------------------------------------------------------------
 # Format Respons
@@ -233,7 +233,7 @@ if __name__ == "__main__":
     # Method 3: Custom configuration
     custom_converter = DoclingVLMConverter(
         model="icon/Qwen3-VL-8B-Instruct",
-        hostname_and_port="https://llmservice.air.id/chat/completions",
+        hostname_and_port="https://llm.example.invalid/chat/completions",
         api_key="your-api-key",
         prompt="Extract all text from this document.",
         temperature=0.5,

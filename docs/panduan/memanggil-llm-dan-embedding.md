@@ -48,7 +48,7 @@ pip install "zul[llm] @ git+https://github.com/kazuma313/zul_utilities.git"
     ```
 
 > [!NOTE]
-> Tulis `base_url` secara eksplisit. Nilai bawaan `llm.base_url` menunjuk ke server internal, bukan ke OpenAI.
+> Tulis `base_url` secara eksplisit. Nilai bawaan `llm.base_url` adalah `https://llm.example.invalid`, alamat contoh yang tidak bisa dihubungi.
 
 ## Membuat service dari environment
 

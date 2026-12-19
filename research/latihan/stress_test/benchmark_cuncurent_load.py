@@ -37,7 +37,7 @@ from pathlib import Path
 # ============================================================
 # KONFIGURASI
 # ============================================================
-URI       = "https://llm.air.id"
+URI       = "https://llm.example.invalid"
 API_KEY   = ""
 MODEL     = "qwen3-30b-zul-gpu-load-balancing"
 PROCESSOR = "/data/qwen3-30b-a3b-instruct-2507"

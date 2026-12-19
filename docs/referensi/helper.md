@@ -132,7 +132,7 @@ Dataclass pengaturan chat model. Setiap nilai bawaan dibaca dari environment saa
 
 | Field | Tipe | Environment variable | Default jika variabel tidak diset |
 |---|---|---|---|
-| `base_url` | `str` | `LLM_BASE_URL` | Alamat server internal |
+| `base_url` | `str` | `LLM_BASE_URL` | `"https://llm.example.invalid"`, alamat contoh yang tidak bisa dihubungi |
 | `api_key` | `str` | `LLM_API_KEY` | `""` |
 | `model` | `str` | `LLM_MODEL` | `"qwen2-32B-Instruct-resolved"` |
 | `temperature` | `float` | `LLM_TEMPERATURE` | `0.1` |
