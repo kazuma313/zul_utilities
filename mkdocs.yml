@@ -178,6 +178,7 @@ nav:
           - Membuat candlestick chart crypto: panduan/membuat-chart-crypto.md
           - Mengambil harga pasar: panduan/mengambil-harga-pasar.md
           - Membuat laporan HTML: panduan/membuat-laporan-html.md
+          - Membuat dokumen induk: panduan/membuat-dokumen-induk.md
           - Mengevaluasi retrieval dan RAG: panduan/mengevaluasi-retrieval.md
       - Skill:
           - Membuat mind map: panduan/membuat-mindmap.md

@@ -15,6 +15,7 @@ Cara pakai:
     print(evaluasi_retrieval("bandingkan Redis rrf dan hybrid"))
     print(pasang_zul("saya butuh OCR dan evaluasi retrieval"))
     print(buat_laporan("bandingkan tiga pengaturan cache"))
+    print(buat_dokumen_induk("sistem booking kebun"))
 """
 
 from __future__ import annotations
@@ -27,11 +28,11 @@ from .knowledge import _pages
 # Teks dari halaman panduan
 # --------------------------------------------------------------------------
 #
-# Teks pasang_zul dan buat_laporan tidak ditulis ulang di sini. Keduanya
-# diambil dari blok kode pertama di bawah judul "Prompt untuk ditempel"
-# pada halaman panduan masing-masing, jadi halaman itu dan prompt
-# MCP selalu sama. Jika dokumentasi tidak ikut ter-install,
-# dipakai ringkasan singkat dengan alamat halamannya.
+# Teks prompt pasang_zul, buat_laporan, dan buat_dokumen_induk tidak ditulis
+# ulang di sini. Ketiganya diambil dari blok kode pertama di bawah judul
+# "Prompt untuk ditempel" di halaman panduannya, jadi halaman itu dan
+# prompt MCP selalu sama. Jika dokumentasi tidak ikut ter-install,
+# yang dipakai adalah ringkasan singkat dengan alamat halamannya.
 #
 
 PASTE_HEADING = "## Prompt untuk ditempel"
@@ -40,6 +41,8 @@ INSTALL_PAGE = "panduan/memasang-zul-dengan-code-assistant"
 INSTALL_URL = "https://zulkit.my.id/panduan/memasang-zul-dengan-code-assistant/"
 REPORT_PAGE = "panduan/membuat-laporan-html"
 REPORT_URL = "https://zulkit.my.id/panduan/membuat-laporan-html/"
+HANDBOOK_PAGE = "panduan/membuat-dokumen-induk"
+HANDBOOK_URL = "https://zulkit.my.id/panduan/membuat-dokumen-induk/"
 
 
 def tulis_modul_zul(topik: str) -> str:
@@ -158,6 +161,22 @@ def buat_laporan(topik: str = "") -> str:
     )
     if topik.strip():
         text += f"\nTopik laporan: {topik.strip()}\n"
+    return text
+
+
+def buat_dokumen_induk(sistem: str = "") -> str:
+    """Format dan aturan dokumen induk sistem, dibuat dengan utility dokumen_induk."""
+    text = _pasted_prompt(HANDBOOK_PAGE) or (
+        "Buat dokumen induk (system handbook) dengan utility dokumen_induk di "
+        "repository Zul (framework/agentic/utilities/dokumen_induk). Baca "
+        "SKILL.md-nya, isi handbook.json, lalu bangun dengan "
+        "scripts/build_handbook.py. Setiap halaman dibaca dengan urutan yang "
+        "sama, index.html mendaftar semua halaman dan laporan, dan setiap "
+        "halaman mencatat commit kode yang dijelaskannya. Sebutkan asal setiap "
+        f"angka dan jangan mengarang angka. Aturan lengkapnya ada di {HANDBOOK_URL}\n"
+    )
+    if sistem.strip():
+        text += f"\nSistem yang dijelaskan: {sistem.strip()}\n"
     return text
 
 
