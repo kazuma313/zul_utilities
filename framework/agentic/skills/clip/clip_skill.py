@@ -12,12 +12,14 @@ LangChain:
 
 Rendernya tetap lewat Remotion (`npm install`, lalu `npx remotion render`) karena butuh Node.js.
 Semua fungsi mengembalikan teks pendek dan tidak pernah melempar exception. Butuh ffmpeg dan
-ffprobe di PATH.
+ffprobe di PATH. Lembar pratinjau dan folder proyek harus berada di dalam `CLIP_ROOT` (bawaan
+folder kerja), jadi path dari model tidak bisa menulis di luar folder itu.
 """
 
 from __future__ import annotations
 
 import importlib
+import os
 import shutil
 import subprocess
 import sys
@@ -51,6 +53,14 @@ def durasi_video(jumlah_klip: int, intro_frames: int = 154, clip_frames: int = 1
     return (intro_frames + jumlah_klip * clip_frames + TAIL_FRAMES) / FPS
 
 
+def _outside_root(path: str) -> str:
+    """Teks GAGAL bila path berada di luar CLIP_ROOT, atau teks kosong bila aman ditulis."""
+    root = Path(os.environ.get("CLIP_ROOT", ".")).resolve()
+    if Path(path).resolve().is_relative_to(root):
+        return ""
+    return f"GAGAL {path} berada di luar {root}. Pakai path di dalam folder itu, atau atur CLIP_ROOT."
+
+
 def _ffmpeg_missing() -> str:
     missing = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
     return f"GAGAL {' dan '.join(missing)} tidak ada di PATH. Install ffmpeg lebih dulu." if missing else ""
@@ -67,7 +77,9 @@ def salin_template(folder_tujuan: str) -> str:
 
 def pratinjau_rencana(path_plan: str, path_jpg: str, intro_frames: int = 154, clip_frames: int = 12) -> str:
     """Buat lembar pratinjau crop dari plan.json tanpa encoding video."""
-    problem = _ffmpeg_missing()
+    if Path(path_jpg).suffix.lower() != ".jpg":
+        return f"GAGAL {path_jpg}: lembar pratinjau harus berakhiran .jpg."
+    problem = _outside_root(path_jpg) or _ffmpeg_missing()
     if problem:
         return problem
     try:
@@ -80,7 +92,7 @@ def pratinjau_rencana(path_plan: str, path_jpg: str, intro_frames: int = 154, cl
 
 def siapkan_footage(path_plan: str, folder_proyek: str, intro_frames: int = 154, clip_frames: int = 12) -> str:
     """Encode setiap momen di plan.json ke folder proyek dan tulis src/clip/footage.json."""
-    problem = _ffmpeg_missing()
+    problem = _outside_root(folder_proyek) or _ffmpeg_missing()
     if problem:
         return problem
     project = Path(folder_proyek)

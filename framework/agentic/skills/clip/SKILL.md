@@ -25,6 +25,11 @@ untuk keperluan organisasi.
 
 Dari Python atau agent LangChain, `clip_skill.py` memberi `salin_template`, `pratinjau_rencana`,
 dan `siapkan_footage` (serta tool `pratinjau_clip_tool` dan `siapkan_footage_clip_tool`).
+Lembar pratinjau harus berakhiran `.jpg`, dan lembar itu serta folder proyek harus berada di
+dalam `CLIP_ROOT` (bawaannya folder kerja), jadi path dari model tidak bisa menulis di luar
+folder itu. Lembar pratinjau juga tidak pernah menimpa footage yang dipakai plan. `crop_x` dan
+`crop_y` di `plan.json` harus angka 0 sampai 1, sedangkan `start` dan `music_start` angka 0 atau
+lebih. Nilai lain ditolak sebelum masuk ke filter ffmpeg.
 
 ## Struktur waktu (30 fps, versi referensi 29,5 dtk)
 

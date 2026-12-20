@@ -112,6 +112,7 @@ Kecepatan gulir dihitung dari jumlah baris. Bila kecepatannya keluar dari 0,22 s
 | Wajah terpotong di montase | Footage vertikal di-crop di tengah | Pakai `plan.json` dan periksa lembar pratinjau sebelum encoding. |
 | Warna antarklip tidak seragam | Footage dari beberapa HP | Isi `"grade": "cinematic"` di `plan.json`. |
 | ffmpeg menolak path di filter | Path Windows `C:...` di dalam argumen filter dibaca sebagai pemisah | Pakai path relatif untuk file di dalam filter. |
+| `prepare_footage.py` berhenti dengan pesan seperti "crop_y harus angka 0 sampai 1" | Nilai di `plan.json` bukan angka, atau di luar rentangnya. Skrip menolaknya sebelum menyusun filter ffmpeg. | Tulis `crop_x` dan `crop_y` sebagai angka 0 sampai 1, serta `start` dan `music_start` sebagai angka 0 atau lebih. |
 
 ## Menjalankan test
 

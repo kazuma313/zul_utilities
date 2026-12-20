@@ -94,6 +94,29 @@ def test_plan_jobs_resolve_paths_lengths_and_crops(tmp_path):
     assert "ih*0.3-oh/2" in jobs[1]["vf"] and "colorbalance" in jobs[1]["vf"]
 
 
+def test_plan_numbers_are_checked_before_they_reach_ffmpeg(tmp_path):
+    (tmp_path / "a.mov").write_bytes(b"")
+    base = {"hero": {"src": "a.mov"}, "outro": {"src": "a.mov"}}
+    cases = [
+        ({"crop_x": "0.5-ow/2)',movie=lain.png,overlay"}, "clip-01.mp4: crop_x harus angka 0 sampai 1"),
+        ({"crop_y": 1.4}, "clip-01.mp4: crop_y harus angka 0 sampai 1"),
+        ({"crop_y": True}, "clip-01.mp4: crop_y harus angka 0 sampai 1"),
+        ({"start": -2}, "clip-01.mp4: start harus angka 0 atau lebih"),
+        ({"start": "nan"}, "clip-01.mp4: start harus angka 0 atau lebih"),
+    ]
+    for values, message in cases:
+        with pytest.raises(pf.PlanError, match=re.escape(message)):
+            pf.plan_jobs({**base, "clips": [{"src": "a.mov", **values}]}, tmp_path)
+    jobs = pf.plan_jobs({**base, "clips": [{"src": "a.mov", "crop_x": "0.25", "start": 3}]}, tmp_path)
+    assert "iw*0.25-ow/2" in jobs[1]["vf"] and jobs[1]["start"] == 3.0
+    with pytest.raises(ValueError):
+        pf.crop_filter("0.5',movie=lain.png")
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({**base, "clips": [{}], "music_start": "12;x"}), encoding="utf-8")
+    with pytest.raises(pf.PlanError, match="plan: music_start harus angka 0 atau lebih"):
+        pf.load_plan(plan)
+
+
 # --------------------------------------------------------------------------
 # Template
 # --------------------------------------------------------------------------
@@ -130,6 +153,18 @@ def test_salin_template_refuses_a_folder_with_files(tmp_path):
     assert skill.salin_template(str(target)).startswith("GAGAL")
 
 
+def test_wrappers_write_only_inside_clip_root(tmp_path, monkeypatch):
+    inside, outside = tmp_path / "kerja", tmp_path / "lain"
+    inside.mkdir()
+    monkeypatch.setenv("CLIP_ROOT", str(inside))
+    plan = str(inside / "plan.json")
+    sheet = outside / "crops.jpg"
+    assert skill.pratinjau_rencana(plan, str(sheet)).startswith(f"GAGAL {sheet} berada di luar")
+    assert skill.pratinjau_rencana(plan, str(inside / "crops.py")).endswith("harus berakhiran .jpg.")
+    assert skill.siapkan_footage(plan, str(outside)).startswith(f"GAGAL {outside} berada di luar")
+    assert not outside.exists()
+
+
 # --------------------------------------------------------------------------
 # ffmpeg
 # --------------------------------------------------------------------------
@@ -155,7 +190,8 @@ def probe(path: Path) -> tuple[int, int, float]:
 
 
 @pytest.fixture
-def plan(tmp_path):
+def plan(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIP_ROOT", str(tmp_path))  # the wrappers write only inside CLIP_ROOT
     raw = tmp_path / "raw"
     raw.mkdir()
     make_footage(raw)
@@ -181,6 +217,15 @@ def test_preview_sheet(plan, tmp_path):
 
 
 @needs_ffmpeg
+def test_preview_never_writes_over_footage(plan, tmp_path):
+    still = tmp_path / "raw" / "still.jpg"
+    before = still.read_bytes()
+    text = skill.pratinjau_rencana(str(plan), str(still))
+    assert text.startswith(f"GAGAL {still} adalah footage di plan")
+    assert still.read_bytes() == before
+
+
+@needs_ffmpeg
 def test_siapkan_footage_normalises_every_moment(plan, tmp_path):
     project = tmp_path / "recap"
     assert skill.siapkan_footage(str(plan), str(project)).startswith("GAGAL")
@@ -199,7 +244,8 @@ def test_siapkan_footage_normalises_every_moment(plan, tmp_path):
 
 
 @needs_ffmpeg
-def test_wrapper_reports_plan_problems(tmp_path):
+def test_wrapper_reports_plan_problems(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIP_ROOT", str(tmp_path))
     plan = tmp_path / "plan.json"
     plan.write_text(json.dumps({"hero": {"src": "missing.mov"}, "outro": {"src": "missing.mov"},
                                 "clips": [{"src": "missing.mov"}]}), encoding="utf-8")

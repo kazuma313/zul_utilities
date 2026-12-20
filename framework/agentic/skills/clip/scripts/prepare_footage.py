@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import subprocess
 import tempfile
@@ -64,7 +65,8 @@ def duration(path: Path) -> float:
 
 def crop_filter(crop_x: float = 0.5, crop_y: float = 0.5, grade: str = "none") -> str:
     crop = ("crop=w='min(iw,ih*16/9)':h='min(ih,iw*9/16)'"
-            f":x='max(0,min(iw-ow,iw*{crop_x}-ow/2))':y='max(0,min(ih-oh,ih*{crop_y}-oh/2))'")
+            f":x='max(0,min(iw-ow,iw*{round(float(crop_x), 4)}-ow/2))'"
+            f":y='max(0,min(ih-oh,ih*{round(float(crop_y), 4)}-oh/2))'")
     parts = [crop, "scale=1920:1080:flags=lanczos", "setsar=1"]
     if GRADES.get(grade):
         parts.append(GRADES[grade])
@@ -117,6 +119,19 @@ class PlanError(ValueError):
     """plan.json tidak lengkap atau isinya salah; pesannya bisa langsung dibaca pengguna."""
 
 
+def number(entry: dict, key: str, default: float, where: str, high: float | None = None) -> float:
+    """Angka dari plan.json, 0 sampai `high`. Nilai lain ditolak sebelum masuk ke filter ffmpeg."""
+    value = entry.get(key, default)
+    try:
+        result = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        result = math.nan
+    if not math.isfinite(result) or result < 0 or (high is not None and result > high):
+        limit = "0 atau lebih" if high is None else f"0 sampai {high:g}"
+        raise PlanError(f"{where}: {key} harus angka {limit}, bukan {value!r}")
+    return result
+
+
 def load_plan(plan_path: Path) -> dict:
     try:
         plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
@@ -130,6 +145,7 @@ def load_plan(plan_path: Path) -> dict:
     grade = plan.get("grade", "none")
     if grade not in GRADES:
         raise PlanError(f"grade tidak dikenal: {grade} (pilihan: {', '.join(GRADES)})")
+    number(plan, "music_start", 0.0, "plan")
     return plan
 
 
@@ -147,13 +163,15 @@ def plan_jobs(plan: dict, base: Path, intro_sec: float = 5.13, clip_sec: float =
         src = src if src.is_absolute() else base / src
         if not src.is_file():
             raise PlanError(f"{name}: file sumber tidak ada: {src}")
+        crop_x = number(entry, "crop_x", 0.5, name, high=1.0)
+        crop_y = number(entry, "crop_y", 0.5, name, high=1.0)
         jobs.append({
             "name": name,
             "src": src,
-            "start": float(entry.get("start", 0.0)),
+            "start": number(entry, "start", 0.0, name),
             "length": length,
-            "crop_y": float(entry.get("crop_y", 0.5)),
-            "vf": crop_filter(entry.get("crop_x", 0.5), entry.get("crop_y", 0.5), grade),
+            "crop_y": crop_y,
+            "vf": crop_filter(crop_x, crop_y, grade),
             "note": entry.get("note", ""),
         })
     return jobs
@@ -163,6 +181,8 @@ def preview_plan(plan_path: Path, out_jpg: Path, intro_sec: float = 5.13, clip_s
     """Satu lembar berisi frame pertama setiap momen setelah crop, tanpa encoding. Mengembalikan jumlah momen."""
     plan_path = Path(plan_path)
     jobs = plan_jobs(load_plan(plan_path), plan_path.parent, intro_sec, clip_sec)
+    if Path(out_jpg).resolve() in {job["src"].resolve() for job in jobs}:
+        raise PlanError(f"{out_jpg} adalah footage di plan; pilih nama lain untuk lembar pratinjau")
     with tempfile.TemporaryDirectory() as tmp:
         for k, job in enumerate(jobs):
             label = f"{k:02d} {job['name']} {job['src'].name} @{job['start']:.1f}s y={job['crop_y']}"
