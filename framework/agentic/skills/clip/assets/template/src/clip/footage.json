@@ -1,0 +1,10 @@
+{
+  "hero": "footage/hero.mp4",
+  "clips": [
+    "footage/clip-01.mp4", "footage/clip-02.mp4", "footage/clip-03.mp4", "footage/clip-04.mp4", "footage/clip-05.mp4",
+    "footage/clip-06.mp4", "footage/clip-07.mp4", "footage/clip-08.mp4", "footage/clip-09.mp4", "footage/clip-10.mp4"
+  ],
+  "outro": "footage/outro.mp4",
+  "music": null,
+  "musicStartSec": 0
+}

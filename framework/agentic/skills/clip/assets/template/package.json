@@ -1,0 +1,23 @@
+{
+  "name": "clip-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Template gaya edit 'Clip': intro roll tahun + montase cepat + kredit bergulir",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render ClipLandscape out/clip.mp4 --concurrency=6",
+    "render:vertical": "remotion render ClipVertical out/clip-vertical.mp4 --concurrency=6",
+    "still": "remotion still ClipLandscape out/still.png"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.0",
+    "typescript": "5.8.3"
+  }
+}
