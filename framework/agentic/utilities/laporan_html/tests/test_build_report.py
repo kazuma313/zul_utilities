@@ -44,6 +44,8 @@ def minimal(**changes) -> dict:
             {
                 "istilah": "p95",
                 "arti": "95 dari 100 permintaan selesai dalam waktu ini.",
+                "perumpamaan": "Seperti 95 dari 100 bus yang tiba dalam 10 menit.",
+                "contoh": "p95 pengaturan B adalah 95 ms.",
             }
         ],
     }
@@ -182,6 +184,77 @@ def test_answer_point_count_and_missing_glossary_are_warned_about():
 
     assert any(w.startswith("jawaban.poin: ada 1 poin") for w in warnings)
     assert any(w.startswith("istilah: kosong") for w in warnings)
+
+
+def test_each_term_needs_an_everyday_comparison_and_an_example():
+    report = minimal(istilah=[{"istilah": "TTL", "arti": "Masa berlaku isi cache."}])
+    errors, warnings = problems(report)
+
+    comparison = (
+        "istilah[0].perumpamaan: tulis perumpamaan sehari-hari untuk 'TTL', supaya "
+        "pembaca pemula tidak perlu bertanya."
+    )
+    example = (
+        "istilah[0].contoh: tulis contoh dari sistem atau data di laporan ini untuk "
+        "'TTL', supaya pembaca pemula tidak perlu bertanya."
+    )
+    assert errors == []
+    assert warnings == [comparison, example]
+    report["istilah"][0]["contoh"] = 5
+    assert "istilah[0].contoh: harus berupa teks." in problems(report)[0]
+
+
+def test_the_comparison_and_example_follow_the_meaning_in_the_glossary():
+    term = {
+        "istilah": "TTL",
+        "arti": "Masa berlaku.",
+        "perumpamaan": "Seperti <kartu> akses.",
+        "contoh": "TTL **5 menit**.",
+    }
+    page = br.render_report(minimal(istilah=[term]), SKILL)
+
+    assert (
+        '<td>Masa berlaku.<span class="gl"><b>Perumpamaan:</b> Seperti &lt;kartu&gt; '
+        'akses.</span><span class="gl"><b>Contoh:</b> TTL <b>5 menit</b>.</span></td>'
+    ) in page
+
+
+def live_table(live) -> dict:
+    return {"kolom": ["Ukuran", "Sekarang"], "baris": [["p95", "790 ms"]], "live": live}
+
+
+def test_a_live_table_names_its_source_and_the_time_it_was_read():
+    live = {
+        "sumber": "dashboard <monitoring>, instance api-1",
+        "dibaca": "2026-12-13 09:40",
+    }
+    report = with_block({"tabel": live_table(live)})
+
+    assert problems(report) == ([], [])
+    assert (
+        '</table></div><p class="sumber">Angka live, dibaca dari dashboard '
+        "&lt;monitoring&gt;, instance api-1 pada 13 Desember 2026 pukul 09.40.</p>"
+    ) in br.render_report(report, SKILL)
+
+
+@pytest.mark.parametrize(
+    "live",
+    [
+        {"sumber": "dashboard monitoring"},
+        {"sumber": " ", "dibaca": "2026-12-13 09:40"},
+        {"sumber": "dashboard monitoring", "dibaca": "13-12-2026 09:40"},
+        "dashboard monitoring pagi ini",
+    ],
+)
+def test_a_live_table_without_its_source_or_read_time_fails(live):
+    errors, _ = problems(with_block({"tabel": live_table(live)}))
+
+    expected = (
+        "bagian[0].isi[0].tabel.live: angka dari sistem yang sedang berjalan butuh "
+        "sumber (nama sistem dan satu instance) dan dibaca (YYYY-MM-DD HH:MM saat "
+        "angka itu dibaca ulang)."
+    )
+    assert errors == [expected]
 
 
 def test_a_block_needs_exactly_one_known_key():

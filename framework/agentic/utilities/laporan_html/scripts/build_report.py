@@ -9,7 +9,9 @@ Urutan halamannya tetap, mengikuti cara laporan diminta di SKILL.md: judul yang
 berisi jawaban, kotak jawaban untuk pembaca umum, jalur baca bernomor, bagian
 bernomor, detail untuk tim teknis, lalu lampiran. Lampiran A selalu Istilah dan
 bagian terakhirnya selalu Referensi. Tabel yang lebih dari 4 kolom dan sel yang
-hanya berisi angka tanpa satuan mendapat peringatan.
+hanya berisi angka tanpa satuan mendapat peringatan. Setiap istilah diberi arti,
+perumpamaan sehari-hari, dan contoh dari laporan itu sendiri. Tabel berisi angka
+dari sistem yang sedang berjalan mencatat sumber dan jam angka itu dibaca.
 
 Grafik dan alur disusun dari elemen HTML beserta tabel atau versi teksnya, jadi
 hurufnya tetap terbaca dari layar 240 px sampai desktop. Gambar ditanam sebagai
@@ -79,6 +81,11 @@ MONTHS = (
     "Desember",
 )
 ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+READ_AT = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})")
+GLOSSARY_EXTRAS = (
+    ("perumpamaan", "Perumpamaan", "perumpamaan sehari-hari"),
+    ("contoh", "Contoh", "contoh dari sistem atau data di laporan ini"),
+)
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 NUMERIC_TEXT = re.compile(
     r"[-+]?\d[\d.,]*\s?(%|x|×|ms|s|detik|menit|jam|KB|MB|GB|fps|px)?"
@@ -304,6 +311,18 @@ def _check_table(table, where: str, errors, warnings) -> None:
             errors.append(
                 f"{where}.baris[{index}]: sel hanya boleh teks, angka, atau null."
             )
+    live = table.get("live")
+    if live is not None and not (
+        isinstance(live, dict)
+        and _filled(live.get("sumber"))
+        and isinstance(live.get("dibaca"), str)
+        and READ_AT.fullmatch(live["dibaca"])
+    ):
+        errors.append(
+            f"{where}.live: angka dari sistem yang sedang berjalan butuh sumber (nama "
+            "sistem dan satu instance) dan dibaca (YYYY-MM-DD HH:MM saat angka itu "
+            "dibaca ulang)."
+        )
     if len(errors) > found:
         return
     if len(columns) > TABLE_COLUMNS:
@@ -503,6 +522,16 @@ def _check_glossary(glossary, errors, warnings) -> None:
             _filled(item.get("istilah")) and _filled(item.get("arti"))
         ):
             errors.append(f"istilah[{index}]: isi istilah dan arti.")
+            continue
+        for key, _, hint in GLOSSARY_EXTRAS:
+            value = item.get(key)
+            if value is not None and not isinstance(value, str):
+                errors.append(f"istilah[{index}].{key}: harus berupa teks.")
+            elif not _filled(value):
+                warnings.append(
+                    f"istilah[{index}].{key}: tulis {hint} untuk "
+                    f"'{item['istilah']}', supaya pembaca pemula tidak perlu bertanya."
+                )
 
 
 def _check_references(references, errors) -> None:
@@ -662,10 +691,7 @@ def _appendix(report: dict, folder: Path) -> str:
     letters = iter(string.ascii_uppercase)
     items = []
     if report.get("istilah"):
-        rows = "".join(
-            f"<tr><td>{escape(item['istilah'])}</td><td>{_inline(item['arti'])}</td></tr>"
-            for item in report["istilah"]
-        )
+        rows = "".join(_term(item) for item in report["istilah"])
         table = f'<div class="wrap"><table><tr><th>Istilah</th><th>Arti</th></tr>{rows}</table></div>'
         items.append((next(letters), "Istilah", table))
     for section in report.get("lampiran") or []:
@@ -679,6 +705,23 @@ def _appendix(report: dict, folder: Path) -> str:
         f"<h3>{letter}. {escape(title)}</h3>{html}" for letter, title, html in items
     )
     return f'<section id="lampiran"><h2>Lampiran</h2>{body}</section>'
+
+
+def _term(item: dict) -> str:
+    extras = "".join(
+        f'<span class="gl"><b>{label}:</b> {_inline(item[key])}</span>'
+        for key, label, _ in GLOSSARY_EXTRAS
+        if _filled(item.get(key))
+    )
+    return (
+        f"<tr><td>{escape(item['istilah'])}</td>"
+        f"<td>{_inline(item['arti'])}{extras}</td></tr>"
+    )
+
+
+def _read_at(text: str) -> str:
+    day, hour, minute = READ_AT.fullmatch(text).groups()
+    return f"{_date(day)} pukul {hour}.{minute}"
 
 
 def _reference(item: dict) -> str:
@@ -760,7 +803,14 @@ def _table(table: dict) -> str:
         + "</tr>"
         for row in table["baris"]
     )
-    return f'<div class="wrap"><table><tr>{head}</tr>{rows}</table></div>'
+    live = table.get("live")
+    note = (
+        f'<p class="sumber">Angka live, dibaca dari {escape(live["sumber"])} pada '
+        f"{_read_at(live['dibaca'])}.</p>"
+        if live
+        else ""
+    )
+    return f'<div class="wrap"><table><tr>{head}</tr>{rows}</table></div>{note}'
 
 
 # ---------------------------------------------------------------------------
@@ -1398,6 +1448,8 @@ h2.detail{{margin-top:64px;border-bottom:3px solid var(--border)}}h3{{margin-top
 .wrap{{overflow-x:auto}}table{{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}}
 td,th{{border:1px solid var(--border);padding:5px 10px;text-align:left;vertical-align:top}}th{{background:var(--th)}}
 td.n,th.n{{text-align:right;font-variant-numeric:tabular-nums}}img{{max-width:100%}}code{{font-size:13px}}
+.gl{{display:block;margin-top:4px;font-size:13px;color:var(--text-2)}}.gl b{{color:var(--text-1)}}
+.sumber{{margin:-4px 0 12px;font-size:13px;color:var(--text-2)}}
 figure{{margin:22px 0;padding:14px 16px;border:1px solid var(--border);border-radius:8px;container:fig/inline-size}}
 figcaption{{margin-bottom:6px}}figcaption b{{display:block;font-size:16px}}figcaption span{{display:block;font-size:13px;color:var(--text-2)}}
 .legend{{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 4px;font-size:13px;color:var(--text-2)}}.lg{{display:inline-flex;align-items:center;gap:6px}}

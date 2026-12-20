@@ -18,8 +18,8 @@ Aturan laporanku:
 2. Judul berisi jawabannya, bukan nama topiknya. Kotak jawaban menyebut pilihan terbaik dalam satu kalimat, lalu 2 sampai 5 poin: untungnya, harganya, dan statusnya. Pembaca tingkat atas harus tahu jawabannya tanpa membaca detail.
 3. Urutannya: jawaban, bagian bernomor untuk pembaca umum (tabel perbandingan dan yang perlu diputuskan), detail untuk tim teknis, lalu lampiran. Lampiran A selalu Istilah, dan bagian terakhirnya Referensi.
 4. Kalimat pendek dan langsung, satu ide per kalimat. Tulis kalimat utuh dengan sudut pandang "saya", tanpa em dash. Jangan berputar-putar dan jangan mengulang poin.
-5. Istilah teknis tetap bahasa Inggris, misalnya cache, query, endpoint, threshold, precision, dan recall. Arti setiap istilah ditulis dalam satu kalimat di Lampiran Istilah.
-6. Setiap angka disebut asalnya: file, data, alat ukur, atau siapa yang memilihnya. Jangan mengarang angka. Hitung dengan skrip.
+5. Istilah teknis tetap bahasa Inggris, misalnya cache, query, endpoint, threshold, precision, dan recall. Setiap istilah di Lampiran Istilah diberi arti dalam satu kalimat, perumpamaan sehari-hari, dan contoh dari sistem atau data di laporan ini.
+6. Setiap angka disebut asalnya: file, data, alat ukur, atau siapa yang memilihnya. Jangan mengarang angka. Hitung dengan skrip. Angka dari sistem yang sedang berjalan dibaca ulang sebelum disebut angka sekarang, lalu tulis nama sumbernya (satu instance saja) dan jam angka itu dibaca.
 7. Masalah dan trade-off ditulis dalam tabel dengan kolom Masalah, Yang terjadi, Dampak, dan Solusi.
 8. Tabel dibuat sederhana: satu pertanyaan per tabel, paling banyak 4 kolom, dan satu jenis angka per kolom dengan format yang sama. Sebut data yang dipakai di kalimat sebelum tabel, dan tulis detailnya sebagai kalimat di bawah tabel.
 9. Setiap angka ditulis dengan satuannya, juga di sel tabel, misalnya 820 ms, 12 orang, atau 59 dari 100. Skor 0 sampai 1 ditulis sebagai persen.
@@ -87,7 +87,7 @@ Isian di tingkat atas:
 | `bagian` | ya | Bagian bernomor untuk pembaca umum. Setiap bagian berisi `judul` dan `isi`. |
 | `detail` | tidak | Bagian untuk tim teknis, dengan bentuk yang sama. |
 | `lampiran` | tidak | Bagian lampiran setelah Istilah, dengan bentuk yang sama. |
-| `istilah` | disarankan | Daftar `istilah` dan `arti`, menjadi Lampiran A. |
+| `istilah` | disarankan | Daftar `istilah`, `arti`, `perumpamaan` (perbandingan sehari-hari), dan `contoh` (dari sistem atau data di laporan ini), menjadi Lampiran A. |
 | `referensi` | tidak | Daftar `teks` dan `lokasi` (path atau URL), menjadi lampiran terakhir. |
 
 Setiap `isi` adalah daftar blok, dan setiap blok berisi tepat satu kunci:
@@ -97,7 +97,7 @@ Setiap `isi` adalah daftar blok, dan setiap blok berisi tepat satu kunci:
 | `paragraf` | Satu paragraf. `**tebal**` dan `` `kode` `` boleh dipakai. |
 | `poin` | Daftar kalimat. |
 | `catatan` | Kotak abu-abu, misalnya untuk "**Asal angka:** ...". |
-| `tabel` | `kolom` dan `baris`. Sel boleh teks, angka, atau `null`. Tulis angka beserta satuannya sebagai teks, misalnya `"820 ms"`. Kolom yang isinya angka rata kanan. |
+| `tabel` | `kolom` dan `baris`. Sel boleh teks, angka, atau `null`. Tulis angka beserta satuannya sebagai teks, misalnya `"820 ms"`. Kolom yang isinya angka rata kanan. Tabel berisi angka dari sistem yang sedang berjalan diberi `live`. |
 | `grafik` | Grafik `batang` atau `garis` dengan `judul`, `keterangan` (asal angka), `satuan` (paling banyak 12 huruf), `label`, dan `seri`. |
 | `alur` | Diagram alur 2 sampai 5 komponen dengan `langkah` dan `panah`. `tanda` pada langkah boleh `gagal` atau `berubah`. |
 | `gambar` | File gambar yang ditanam di halaman, dengan `alt` yang wajib dan `keterangan`. Path-nya relatif terhadap `report.json` dan harus berada di dalam folder itu. |
@@ -123,6 +123,22 @@ Contoh blok `grafik` dengan versi yang sedang dipakai sebagai pembanding:
 
 Seri pembanding selalu abu-abu. Seri lain mendapat biru, oranye, lalu merah anggur sesuai urutannya. Satu grafik paling banyak berisi tiga seri berwarna dan satu pembanding. Keempat warna itu sudah diperiksa supaya tetap bisa dibedakan oleh pembaca buta warna, di mode terang maupun gelap.
 
+Tabel berisi angka dari sistem yang sedang berjalan, misalnya angka production dari dashboard, diberi `live` dengan `sumber` dan `dibaca`:
+
+```json
+{
+  "tabel": {
+    "kolom": ["Ukuran", "Production sekarang"],
+    "baris": [["p95 halaman katalog", "790 ms"]],
+    "live": {"sumber": "dashboard monitoring, instance katalog-1", "dibaca": "2026-12-13 09:40"}
+  }
+}
+```
+
+Di bawah tabel, halaman menulis "Angka live, dibaca dari dashboard monitoring, instance katalog-1 pada 13 Desember 2026 pukul 09.40." Baca ulang angkanya tepat sebelum menulis laporan. Jika dashboard menampilkan beberapa instance, pilih satu saja, karena angka dari beberapa instance yang tercampur tidak menggambarkan satu pun.
+
+Di Lampiran Istilah, perumpamaan dan contoh ditulis di bawah arti setiap istilah, jadi tabelnya tetap dua kolom dan terbaca di layar sempit.
+
 Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor: satu tautan untuk setiap bagian bernomor, lalu tautan ke detail dan lampiran. Isinya diambil dari judul bagian, jadi tulis judul bagian yang pendek.
 
 Grafik dan alur menyesuaikan lebar layar, dari ponsel 240 px sampai desktop, dan tidak ada label yang disembunyikan. Di layar sempit, nama batang pindah ke atas batangnya, angka nilai yang panjang turun ke bawah batangnya, dan nama seri di ujung garis pindah ke bawah grafik. Label sumbu yang akan bertabrakan pindah ke baris berikutnya, atau ditulis tegak jika butuh tiga baris atau lebih. Alur berubah dari baris kotak menjadi kolom dengan panah ke bawah jika barisnya tidak muat.
@@ -134,7 +150,7 @@ Setiap baris hasil skrip diawali salah satu kata ini:
 | Awalan | Arti |
 |---|---|
 | `GAGAL` | Isi ini harus diperbaiki. Tidak ada file yang ditulis. |
-| `PERINGATAN` | Laporan tetap dibuat, tetapi ada aturan menulis yang dilanggar, misalnya kalimat lebih dari 30 kata, em dash, istilah kosong, grafik tanpa asal angka, tabel lebih dari 4 kolom, sel tabel yang hanya berisi angka tanpa satuan, atau satu kolom dengan dua satuan. |
+| `PERINGATAN` | Laporan tetap dibuat, tetapi ada aturan menulis yang dilanggar, misalnya kalimat lebih dari 30 kata, em dash, istilah kosong, istilah tanpa perumpamaan atau contoh, grafik tanpa asal angka, tabel lebih dari 4 kolom, sel tabel yang hanya berisi angka tanpa satuan, atau satu kolom dengan dua satuan. |
 | `LOLOS` | Isi lolos pemeriksaan (dengan `--periksa`). |
 | `OK` | File berhasil ditulis. |
 
@@ -166,6 +182,7 @@ print(buat_laporan(isi_json, "uji-cache", pdf=True))
 | `GAGAL ... gambar.file: tulis path di dalam folder report.json` | Path gambar absolut, atau keluar dari folder laporan lewat `..`. Isi `report.json` bisa ditulis oleh model, jadi file di luar folder laporan tidak pernah dibaca. | Salin gambarnya ke folder laporan, misalnya ke `gambar/`, lalu tulis path relatifnya. |
 | `GAGAL ... paling banyak 3 seri berwarna` | Grafik berisi terlalu banyak seri. | Pecah menjadi dua grafik, atau gabungkan seri kecil menjadi "Lainnya". |
 | `GAGAL ... tulis 2 sampai 5 komponen` | Diagram alur terlalu besar untuk satu baris kotak. | Gambar diagramnya sendiri sebagai SVG, lalu pakai blok `gambar`. |
+| `GAGAL ... tabel.live: angka dari sistem yang sedang berjalan butuh sumber` | `sumber` kosong, atau `dibaca` tidak berformat `YYYY-MM-DD HH:MM`. | Tulis nama sumber beserta instance-nya, dan jam angka itu dibaca, misalnya `"2026-12-13 09:40"`. |
 | `PERINGATAN ... sel berisi angka tanpa satuan` | Sel tabel berisi angka saja, misalnya `820`, walaupun satuannya ada di judul kolom. | Tulis satuannya di sel, misalnya `"820 ms"`. Kolom nomor urut diberi judul `#` supaya tidak ikut diperiksa. |
 | Halaman tampil gelap | Perangkat pembaca memakai mode gelap. | Ini disengaja. PDF selalu memakai mode terang. |
 | Label sumbu grafik garis bertumpuk beberapa baris di ponsel | Label tidak pernah disembunyikan. Label yang akan menabrak tetangganya pindah ke baris berikutnya. | Pakai label pendek. Untuk 12 bulan, nama lengkap butuh sampai 4 baris di layar sempit, sedangkan singkatan tiga huruf seperti `Jan` cukup 2 baris. |

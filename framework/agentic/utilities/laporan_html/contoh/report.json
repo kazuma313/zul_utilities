@@ -47,6 +47,19 @@
         },
         {
           "catatan": "**Asal angka:** load test 10 menit per pengaturan dengan 200 pengguna bersamaan di staging, file `data/load_test.csv`."
+        },
+        {
+          "paragraf": "Sebagai pembanding, ini angka production hari ini untuk pengaturan pertama. Saya membacanya ulang tepat sebelum menulis laporan, dari satu instance saja."
+        },
+        {
+          "tabel": {
+            "kolom": ["Ukuran", "Production sekarang"],
+            "baris": [
+              ["p95 halaman katalog", "790 ms"],
+              ["Pengguna bersamaan di jam ramai", "185 orang"]
+            ],
+            "live": {"sumber": "dashboard monitoring, instance katalog-1", "dibaca": "2026-12-13 09:40"}
+          }
         }
       ]
     },
@@ -152,11 +165,11 @@
     }
   ],
   "istilah": [
-    {"istilah": "Cache", "arti": "Salinan hasil yang disimpan sementara, supaya permintaan berikutnya tidak perlu membaca database."},
-    {"istilah": "TTL", "arti": "Masa berlaku isi cache. Setelah lewat, isinya dibuang dan dibaca ulang dari database."},
-    {"istilah": "p95", "arti": "95 dari 100 permintaan selesai dalam waktu ini atau lebih cepat."},
-    {"istilah": "Load test", "arti": "Uji dengan banyak pengguna buatan yang membuka halaman bersamaan."},
-    {"istilah": "Cache dingin", "arti": "Cache yang masih kosong, misalnya tepat setelah deploy."}
+    {"istilah": "Cache", "arti": "Salinan hasil yang disimpan sementara, supaya permintaan berikutnya tidak perlu membaca database.", "perumpamaan": "Seperti menaruh buku yang sering dibaca di meja, supaya tidak perlu bolak-balik ke rak.", "contoh": "Daftar produk halaman katalog disimpan di Redis, jadi permintaan berikutnya tidak membaca database."},
+    {"istilah": "TTL", "arti": "Masa berlaku isi cache. Setelah lewat, isinya dibuang dan dibaca ulang dari database.", "perumpamaan": "Seperti masa berlaku kartu akses: setelah lewat, kartunya harus diperbarui.", "contoh": "Pada Redis 5 menit, TTL-nya 5 menit. Harga yang baru diubah bisa terlihat lama sampai 5 menit."},
+    {"istilah": "p95", "arti": "95 dari 100 permintaan selesai dalam waktu ini atau lebih cepat.", "perumpamaan": "Seperti berkata 95 dari 100 bus tiba dalam 10 menit. Hanya 5 bus yang lebih lambat.", "contoh": "p95 Redis 5 menit adalah 95 ms: 95 dari 100 permintaan selesai dalam 95 ms atau lebih cepat."},
+    {"istilah": "Load test", "arti": "Uji dengan banyak pengguna buatan yang membuka halaman bersamaan.", "perumpamaan": "Seperti menguji jembatan dengan truk bermuatan sebelum jembatan dibuka untuk umum.", "contoh": "Setiap pengaturan saya uji 10 menit dengan 200 pengguna buatan di staging."},
+    {"istilah": "Cache dingin", "arti": "Cache yang masih kosong, misalnya tepat setelah deploy.", "perumpamaan": "Seperti mesin mobil yang baru dinyalakan pagi hari: butuh waktu sebentar sebelum lancar.", "contoh": "Setelah deploy, p95 naik ke 600 ms selama sekitar 1 menit sampai cache terisi."}
   ],
   "referensi": [
     {"teks": "Hasil load test per pengaturan", "lokasi": "data/load_test.csv"},

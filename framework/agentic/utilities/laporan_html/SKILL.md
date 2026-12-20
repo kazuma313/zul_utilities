@@ -15,8 +15,8 @@ Aturan ini berasal dari permintaan pengguna sendiri. Ikuti semuanya setiap kali 
 2. **Jawaban di atas.** Judul berisi jawabannya ("Model B paling cocok untuk production"), bukan nama topiknya ("Hasil perbandingan model"). Kotak jawaban menyebut pilihan terbaik dalam satu kalimat, lalu 2 sampai 5 poin: untungnya, harganya (apa yang dikorbankan), dan statusnya (sudah dipasang atau menunggu keputusan). Pembaca tingkat atas harus tahu jawabannya tanpa membaca detail.
 3. **Detail di bawah.** Bagian bernomor untuk pembaca umum lebih dulu, misalnya tabel perbandingan dan yang perlu diputuskan. Setelah itu detail untuk tim teknis, lalu lampiran.
 4. **Kalimat pendek dan langsung.** Satu ide per kalimat. Tulis kalimat utuh dengan sudut pandang "saya" ("saya ukur", "belum saya periksa"), bukan potongan kata atau butir berlabel tebal. Jangan memakai em dash. Jangan berputar-putar dan jangan mengulang poin.
-5. **Istilah teknis tetap bahasa Inggris**, misalnya cache, query, endpoint, engine, batch size, fallback, threshold, precision, dan recall. Tulis arti setiap istilah dalam satu kalimat di `istilah`.
-6. **Setiap angka disebut asalnya**: file, data, alat ukur, atau siapa yang memilih angkanya. Pakai blok `catatan` ("**Asal angka:** ...") dan isian `keterangan` grafik. Jangan mengarang angka. Hitung dengan skrip.
+5. **Istilah teknis tetap bahasa Inggris**, misalnya cache, query, endpoint, engine, batch size, fallback, threshold, precision, dan recall. Setiap istilah di `istilah` diberi `arti` dalam satu kalimat, `perumpamaan` sehari-hari, dan `contoh` dari sistem atau data di laporan itu. Tambahkan istilah baru di pekerjaan yang sama dengan kalimat yang memakainya.
+6. **Setiap angka disebut asalnya**: file, data, alat ukur, atau siapa yang memilih angkanya. Pakai blok `catatan` ("**Asal angka:** ...") dan isian `keterangan` grafik. Jangan mengarang angka. Hitung dengan skrip. Angka dari sistem yang sedang berjalan dibaca ulang sebelum disebut angka sekarang, lalu tabelnya diberi `live` berisi `sumber` (nama sistem dan satu instance) dan `dibaca` (`YYYY-MM-DD HH:MM`). Di dashboard, pilih satu instance saja, karena angka dari beberapa instance yang tercampur tidak menggambarkan satu pun.
 7. **Masalah dan trade-off ditulis dalam tabel** dengan kolom Masalah, Yang terjadi, Dampak, dan Solusi.
 8. **Tabel dibuat sederhana.** Satu pertanyaan per tabel, paling banyak 4 kolom, dan satu jenis angka per kolom dengan format yang sama. Sebut data yang dipakai di kalimat sebelum tabel, dan tulis detailnya sebagai kalimat di bawah tabel.
 9. **Setiap angka ditulis dengan satuannya**, juga di sel tabel: `"820 ms"`, `"12 orang"`, `"59 dari 100"`. Skor 0 sampai 1 ditulis sebagai persen. Kolom nomor urut diberi judul `#`.
@@ -61,7 +61,7 @@ Path `scripts/` di atas relatif terhadap folder utility ini, `framework/agentic/
 | `bagian` | ya | Bagian bernomor untuk pembaca umum: `[{"judul": "...", "isi": [blok, ...]}]` |
 | `detail` | tidak | Bagian untuk tim teknis, bentuknya sama dengan `bagian`. |
 | `lampiran` | tidak | Bagian lampiran setelah Istilah, bentuknya sama. |
-| `istilah` | disarankan | `[{"istilah": "...", "arti": "..."}]`, menjadi Lampiran A. |
+| `istilah` | disarankan | `[{"istilah": "...", "arti": "...", "perumpamaan": "...", "contoh": "..."}]`, menjadi Lampiran A. Perumpamaan dan contoh tampil di bawah arti. |
 | `referensi` | tidak | `[{"teks": "...", "lokasi": "path atau URL"}]`, menjadi lampiran terakhir. |
 
 Setiap blok di `isi` berisi tepat satu kunci:
@@ -71,7 +71,7 @@ Setiap blok di `isi` berisi tepat satu kunci:
 | `paragraf` | ``{"paragraf": "Teks. **tebal** dan `kode` boleh."}`` |
 | `poin` | `{"poin": ["kalimat", "kalimat"]}` |
 | `catatan` | ``{"catatan": "**Asal angka:** load test 10 menit, file `data/hasil.csv`."}`` |
-| `tabel` | `{"tabel": {"kolom": ["Pengaturan", "p95"], "baris": [["Redis 5 menit", "95 ms"], ["Tanpa cache", null]]}}`. Kolom yang isinya angka otomatis rata kanan. |
+| `tabel` | `{"tabel": {"kolom": ["Pengaturan", "p95"], "baris": [["Redis 5 menit", "95 ms"], ["Tanpa cache", null]]}}`. Kolom yang isinya angka otomatis rata kanan. Untuk angka dari sistem yang sedang berjalan, tambahkan `"live": {"sumber": "dashboard monitoring, instance katalog-1", "dibaca": "2026-12-13 09:40"}`; halaman menulis sumber dan jamnya di bawah tabel. |
 | `grafik` | `{"grafik": {"jenis": "batang" atau "garis", "judul": "...", "keterangan": "asal angka", "satuan": "ms", "judul_label": "Pengaturan", "label": ["A", "B"], "seri": [{"nama": "p95", "nilai": [820, 95]}]}}`. Tandai versi yang sedang dipakai dengan `"pembanding": true` supaya abu-abu. |
 | `alur` | `{"alur": {"judul": "...", "langkah": [{"nama": "API", "isi": "menyusun daftar", "tanda": "berubah"}], "panah": ["cek cache"]}}`. `tanda` boleh `gagal` atau `berubah`. |
 | `gambar` | `{"gambar": {"file": "gambar/layar.png", "alt": "isi gambar dalam satu kalimat", "keterangan": "..."}}`. Path relatif terhadap `report.json` dan harus berada di dalam foldernya. |
@@ -93,10 +93,12 @@ Setiap blok di `isi` berisi tepat satu kunci:
 | Nama, isi, dan teks panah alur | 20, 44, dan 14 huruf | GAGAL |
 | Gambar | png, jpg, gif, webp, atau svg; ada `alt`; di dalam folder `report.json` | GAGAL; di atas 5 MB peringatan |
 | `istilah` kosong | | peringatan |
+| `perumpamaan` atau `contoh` sebuah istilah kosong | | peringatan |
 | `keterangan` grafik kosong | | peringatan |
 | Kolom tabel | 4 | peringatan |
 | Sel tabel yang hanya berisi angka | tulis satuannya; kolom berjudul `#` atau `No` tidak diperiksa | peringatan |
 | Satuan dalam satu kolom tabel | satu jenis, misalnya `ms` saja | peringatan |
+| `live` tabel | `sumber` terisi dan `dibaca` berformat `YYYY-MM-DD HH:MM` | GAGAL |
 
 Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor yang diambil dari judul setiap bagian, lalu tautan ke detail dan lampiran. Karena itu, tulis judul bagian yang pendek.
 
