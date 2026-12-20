@@ -56,7 +56,7 @@ Assistant akan menjalankan langkah-langkah di bagian berikutnya dan menunjukkan 
 
     ```json title="plan.json"
     {
-      "grade": "cinematic",
+      "grade": "unified",
       "music": "lagu.mp3", "music_start": 12,
       "hero":  {"src": "pantai.mov", "start": 0, "crop_y": 0.68},
       "outro": {"src": "sunset.mov", "start": 0, "crop_y": 0.58},
@@ -68,6 +68,8 @@ Assistant akan menjalankan langkah-langkah di bagian berikutnya dan menunjukkan 
     ```
 
     `crop_y` adalah posisi tengah pita 16:9 sebagai pecahan tinggi sumber: 0 di atas, 1 di bawah. Pada video vertikal, pita 16:9 hanya sekitar 32% tinggi frame, jadi angka ini menentukan apakah wajah atau horizon ikut terlihat. Foto dipakai sebagai klip diam.
+
+    `grade` boleh `none`, `cinematic`, atau `unified`. Pakai `unified` untuk footage dari beberapa kamera: setiap momen dinormalkan lebih dulu (white balance, titik hitam-putih, eksposur, saturasi), lalu semuanya diberi satu look yang sama. `cinematic` hanya memberi satu filter yang sama ke semua momen.
 
 4. Buat lembar pratinjau crop, dan perbaiki `crop_y` yang memotong wajah:
 
@@ -84,6 +86,14 @@ Assistant akan menjalankan langkah-langkah di bagian berikutnya dan menunjukkan 
     ```
 
     Skrip menulis `public/footage/*.mp4` (1920x1080, 30 fps) dan `src/clip/footage.json`, lalu mencetak perkiraan durasinya.
+
+    Untuk memeriksa apakah warna antarklip sudah seragam, jalankan perintah berikut:
+
+    ```shell
+    uv run --no-project python -I framework/agentic/skills/clip/scripts/prepare_footage.py --spread ../recap-2026/public/footage
+    ```
+
+    Hasilnya simpangan baku kecerahan, hangat-dingin, hijau-magenta, dan saturasi antar-klip. Makin kecil angkanya, makin seragam warnanya.
 
 6. Isi tahun, label, `introFrames`, dan kredit di `src/Root.tsx`, lalu render dari folder proyek:
 
@@ -110,7 +120,8 @@ Kecepatan gulir dihitung dari jumlah baris. Bila kecepatannya keluar dari 0,22 s
 |---|---|---|
 | Render gagal dengan "Could not extract frame from compositor" | Terlalu banyak proses render sekaligus. Pesannya menyebut disk, tetapi disk bukan penyebabnya. | Pakai `--concurrency=6`. Skrip `npm run render` di template sudah memakainya. |
 | Wajah terpotong di montase | Footage vertikal di-crop di tengah | Pakai `plan.json` dan periksa lembar pratinjau sebelum encoding. |
-| Warna antarklip tidak seragam | Footage dari beberapa HP | Isi `"grade": "cinematic"` di `plan.json`. |
+| Warna antarklip tidak seragam | Footage dari beberapa kamera. Satu filter yang sama untuk semua klip tidak menghapus beda antarkamera. | Isi `"grade": "unified"` di `plan.json`, lalu bandingkan angka `--spread` sebelum dan sesudahnya. |
+| Tulisan di video terbaca terbalik | Video hasil rekaman ulang menyimpan metadata putar + cermin. Pemutar biasa hanya membaca sudut putarnya, sedangkan ffmpeg ikut menjalankan cerminnya. | `prepare_footage.py` membaliknya lagi otomatis dan memberi tanda `(cermin dibalik)` di log. Periksa ulang tulisannya di lembar pratinjau. |
 | ffmpeg menolak path di filter | Path Windows `C:...` di dalam argumen filter dibaca sebagai pemisah | Pakai path relatif untuk file di dalam filter. |
 | `prepare_footage.py` berhenti dengan pesan seperti "crop_y harus angka 0 sampai 1" | Nilai di `plan.json` bukan angka, atau di luar rentangnya. Skrip menolaknya sebelum menyusun filter ffmpeg. | Tulis `crop_x` dan `crop_y` sebagai angka 0 sampai 1, serta `start` dan `music_start` sebagai angka 0 atau lebih. |
 

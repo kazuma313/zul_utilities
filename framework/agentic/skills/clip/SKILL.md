@@ -176,8 +176,20 @@ menghitung kecepatan dari panjang teks dan akan memberi peringatan bila keluar d
      Format lengkap ada di docstring script.
    - Jalankan `--plan plan.json --preview crops.jpg`, periksa lembar preview, dan perbaiki
      `crop_y` yang memotong wajah. Biasanya perlu 1–2 putaran.
-   - Setelah lembar preview bersih, jalankan tanpa `--preview`. `"grade": "cinematic"`
-     menyeragamkan warna footage HP yang campur aduk.
+   - Setelah lembar preview bersih, jalankan tanpa `--preview`.
+   - Untuk footage dari beberapa kamera (HP, GoPro, kamera, kiriman chat), pakai
+     `"grade": "unified"`. Setiap momen diukur dari bagian yang dipakai, lalu white balance,
+     titik hitam-putih, eksposur, dan saturasinya digeser sebagian ke satu target. Klip malam
+     dikoreksi lebih lemah supaya tetap terasa malam. Sesudah itu semua momen diberi satu look
+     matte: hijau ke olive, cyan ke teal, hitam terangkat, highlight krem. `"cinematic"` hanya
+     memberi satu filter yang sama ke semua momen, jadi beda warna antarkamera tetap terlihat.
+   - Ukur hasilnya dengan `prepare_footage.py --spread <proyek>/public/footage`. Angkanya
+     simpangan baku kecerahan, hangat-dingin, hijau-magenta, dan saturasi antar-klip; makin
+     kecil makin seragam. Bandingkan dengan hasil grade lain bila ragu.
+   - Video yang display matrix-nya memuat cermin, sering pada rekaman ulang video HP, dibalik
+     lagi otomatis, dan baris log-nya diberi tanda `(cermin dibalik)`. Pemutar biasa hanya
+     membaca sudut putarnya, sedangkan ffmpeg menjalankan cerminnya juga. Tetap periksa
+     tulisan di lembar pratinjau.
    - Satu video panjang boleh menyumbang beberapa momen. Foto (.jpg) boleh dipakai sebagai
      klip diam.
 5. **Isi teks** di `src/Root.tsx` (`defaultProps`): tahun, label, `introFrames`,

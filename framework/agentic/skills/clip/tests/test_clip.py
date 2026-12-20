@@ -9,6 +9,7 @@ landscape clip and a still image), so no real recording is needed; they are skip
 import json
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -115,6 +116,26 @@ def test_plan_numbers_are_checked_before_they_reach_ffmpeg(tmp_path):
     plan.write_text(json.dumps({**base, "clips": [{}], "music_start": "12;x"}), encoding="utf-8")
     with pytest.raises(pf.PlanError, match="plan: music_start harus angka 0 atau lebih"):
         pf.load_plan(plan)
+
+
+def filter_numbers(vf: str) -> dict[str, float]:
+    return {key: float(value) for key, value in re.findall(r"(rr|gg|bb|gamma)=([\d.]+)", vf)}
+
+
+def test_match_filter_moves_each_moment_part_way_to_one_target():
+    warm = pf.match_filter([(200, 150, 100)] * 2000 + [(120, 90, 60)] * 2000)
+    assert warm.startswith("format=gbrp,")  # colorlevels turns 10-bit HLG black without it
+    gains = filter_numbers(warm)
+    assert gains["rr"] < gains["gg"] < gains["bb"] == 1.0  # red is pulled down, nothing is boosted
+    assert filter_numbers(pf.match_filter([(128, 128, 128)] * 4000))["rr"] == 1.0  # no cast, no change
+    night = filter_numbers(pf.match_filter([(62, 62, 62)] * 4000))  # median 0.18 after levels: night
+    day = filter_numbers(pf.match_filter([(200, 200, 200)] * 4000))
+    assert 1.0 < night["gamma"] < 1.25  # brighter; full strength would reach the 1.3 limit
+    assert day["gamma"] < 1.0
+    looks = pf.measure([(200, 100, 50)] * 500)
+    assert looks["warm"] == pytest.approx(150 / 255) and looks["sat"] == pytest.approx(0.75, abs=1e-4)
+    chain = pf.crop_filter(grade="unified", match="MATCH")
+    assert chain.index("MATCH") < chain.index("selectivecolor")  # normalise first, then the shared look
 
 
 # --------------------------------------------------------------------------
@@ -241,6 +262,54 @@ def test_siapkan_footage_normalises_every_moment(plan, tmp_path):
     manifest = json.loads((project / "src" / "clip" / "footage.json").read_text(encoding="utf-8"))
     assert manifest["clips"] == ["footage/clip-01.mp4", "footage/clip-02.mp4", "footage/clip-03.mp4"]
     assert manifest["hero"] == "footage/hero.mp4" and manifest["music"] is None
+
+
+@needs_ffmpeg
+def test_a_mirrored_phone_video_is_turned_back(tmp_path):
+    colours = [f"color={c}:size=160x90:rate=30" for c in ("red", "blue", "lime", "white")]
+    inputs = [arg for source in colours for arg in ("-f", "lavfi", "-i", source)]
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex",
+                    "[0][1]hstack[t];[2][3]hstack[b];[t][b]vstack,format=yuv420p", "-t", "1",
+                    str(tmp_path / "base.mp4")], check=True)
+
+    def tag(name: str, *options: str) -> Path:
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *options, "-i",
+                        str(tmp_path / "base.mp4"), "-c", "copy", str(tmp_path / name)], check=True)
+        return tmp_path / name
+
+    def corners(path: Path, flip: bool) -> list[str]:
+        px = pf.sample(path, 0.0, 0.5, pf.framing(flip=flip), count=1)
+        return ["".join(c for c, v in zip("RGB", px[y * 96 + x]) if v > 128) for x, y in ((3, 3), (92, 3), (3, 50), (92, 50))]
+
+    plain = tag("plain.mp4", "-display_rotation", "270")  # what an ordinary player shows
+    mirror = tag("mirror.mp4", "-display_rotation", "270", "-display_hflip")  # matrix 0 1 / 1 0
+    assert not pf.mirrored(plain) and pf.mirrored(mirror) and not pf.mirrored(tmp_path / "base.mp4")
+    assert corners(mirror, flip=False) != corners(plain, flip=False)  # ffmpeg applies the mirror too
+    assert corners(mirror, flip=pf.mirrored(mirror)) == corners(plain, flip=False)
+
+
+@needs_ffmpeg
+def test_unified_grade_evens_out_colour_and_keeps_hlg_visible(tmp_path):
+    def make(name: str, vf: str, *options: str) -> None:
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "testsrc2=size=360x640:rate=30", "-t", "2", "-vf", vf, *options, str(tmp_path / name)],
+                       check=True)
+
+    make("warm.mp4", "colorchannelmixer=rr=1:gg=0.82:bb=0.55,format=yuv420p")
+    make("cool.mp4", "colorchannelmixer=rr=0.6:gg=0.85:bb=1,format=yuv420p")
+    make("hlg.mov", "format=yuv420p10le", "-c:v", "libx264", "-color_primaries", "bt2020",
+         "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc")  # like 10-bit HLG iPhone video
+
+    def graded(grade: str) -> list[dict[str, float]]:
+        plan = {"grade": grade, "hero": {"src": "warm.mp4"}, "outro": {"src": "cool.mp4"},
+                "clips": [{"src": "warm.mp4", "start": 1}, {"src": "cool.mp4", "start": 1}, {"src": "hlg.mov"}]}
+        jobs = pf.plan_jobs(plan, tmp_path)
+        return [pf.measure(pf.sample(j["src"], j["start"], 1.0, pf.final_filter(j, False))) for j in jobs]
+
+    none, unified = graded("none"), graded("unified")
+    for key in ("warm", "tint"):
+        assert statistics.pstdev(r[key] for r in unified) < 0.5 * statistics.pstdev(r[key] for r in none)
+    assert unified[3]["mid"] > 0.3  # the HLG clip; without format=gbrp first it measured 0.014
 
 
 @needs_ffmpeg
