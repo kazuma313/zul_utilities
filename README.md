@@ -131,7 +131,7 @@ Semua extra kecuali `ocr` dan `detection` sekitar 650 MB. `zul[all]` sekitar 3,8
 | 👁️ **OCR dan dokumen** | Docling VLM, Gemini, Markdown ke PDF dan PPTX. |
 | 🎥 **Computer vision** | Fungsi kecil untuk video: deteksi RF-DETR, ByteTrack, garis dan poligon penghitung, timer, dan gambar. |
 | 📏 **Evaluasi retrieval** | `zul.evaluation` menilai retriever dengan ragas, plus hit rate, MRR, dan latensi tanpa model penilai. |
-| 🧩 **Skill pool** | Skill untuk agent AI di `framework/agentic/`: mind map, silabus dan materi belajar, infografis satu lembar, contextual retrieval, transcript YouTube, crypto, harga pasar, laporan HTML, dokumen induk sistem. |
+| 🧩 **Skill pool** | Skill untuk agent AI di `framework/agentic/`: mind map, silabus dan materi belajar, infografis satu lembar, contextual retrieval, transcript YouTube, crypto, harga pasar, laporan HTML, dokumen induk sistem, konversi HEIC ke JPG. |
 | 🧑‍💻 **MCP untuk code assistant** | `zul mcp serve` memberi Claude Code, Cursor, VS Code, dan Claude Desktop akses ke modul, dokumentasi, dan boilerplate Zul. |
 
 ## Dokumentasi
@@ -171,6 +171,7 @@ Setiap topik punya halaman dengan peran berbeda: tutorial dan panduan untuk meng
 | **Harga pasar** | Harga historis dan pergerakan harga terkini emas, indeks, saham, dan kurs dari Yahoo Finance: gold/idr, gold/usd, spx, ihsg, BBCA, BMRI. | Dari checkout repository; hanya standard library | [Mengambil harga pasar](https://zulkit.my.id/panduan/mengambil-harga-pasar/) |
 | **Laporan HTML** | Laporan teknis sebagai satu file `report.html`, dan PDF bila diminta: jawaban di atas, detail untuk tim teknis di bawah, grafik, diagram alur, Istilah, dan Referensi. | Dari checkout repository; hanya standard library | [Membuat laporan HTML satu file](https://zulkit.my.id/panduan/membuat-laporan-html/) |
 | **Dokumen induk** | Dokumen induk sebuah sistem sebagai halaman HTML bernomor: `index.html` yang bisa dicari, glossary untuk pemula, gambar alur dan topologi, simulasi kapasitas, dan tanda untuk halaman yang kodenya berubah. | Dari checkout repository; hanya standard library, dan git untuk cek commit | [Membuat dokumen induk sistem](https://zulkit.my.id/panduan/membuat-dokumen-induk/) |
+| **HEIC ke JPG** | Foto iPhone `.heic` menjadi `.jpg` dengan resolusi penuh, profil warna ICC, EXIF, dan tanggal file yang sama. | Dari checkout repository; `uv run` meng-install `pillow` dan `pi-heif` sendiri | [Mengonversi foto HEIC ke JPG](https://zulkit.my.id/panduan/mengonversi-heic-ke-jpg/) |
 | **Helper kecil** | Fungsi pendukung, seperti logger dan pengukur waktu. | Dasar; `zul[pdf]`, `zul[analysis]`, atau `zul[llm]` untuk tiga helper tertentu | [Memakai helper kecil](https://zulkit.my.id/panduan/memakai-helper/), [Helper kecil](https://zulkit.my.id/referensi/helper/) |
 
 ### Evaluasi dan computer vision
