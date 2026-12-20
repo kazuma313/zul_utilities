@@ -160,7 +160,7 @@ Isi `describes` di setiap halaman dengan repo dan commit yang kamu baca, misalny
 
 - Halaman dengan commit baru mendapat tanda "This page may be out of date." di bagian atas.
 - Tabel "How current each page is" di `index.html` mendaftar keadaan setiap halaman.
-- Dengan `--fetch`, build menjalankan `git fetch` dulu, lalu membandingkan dengan cabang di `origin`.
+- Dengan `--fetch`, build menjalankan `git fetch` dulu, lalu membandingkan dengan cabang di `origin`. Repo yang config lokalnya menyetel program yang ikut jalan saat fetch, misalnya `core.sshCommand`, tidak di-fetch.
 - Jika folder repo, commit, atau cabangnya tidak ditemukan, halaman ditulis "not checked" beserta alasannya.
 
 Jika isi halaman yang sudah di-commit berubah, build menyalin versi lama ke `archive/` dan mencantumkannya di lampiran halaman itu. Arsip dibuat dari versi di `HEAD`, jadi commit `handbook.json` bersama halaman HTML-nya setiap kali kamu memperbaruinya.
@@ -211,6 +211,7 @@ Kedua fungsi mengembalikan teks dan tidak melempar exception. `handbook.json` ha
 | `GAGAL ... capacity: hasilnya 0 saat workers = 1.` | Rumus kapasitas menghasilkan 0 atau kurang di salah satu kombinasi `min` dan `max` input. Pesannya menyebut nilai input yang dipakai. | Ubah rumusnya, atau naikkan `min` input itu. |
 | Halaman bertanda "This page may be out of date." | Ada commit baru di `paths` sejak commit di `describes`. | Baca perubahan kodenya, perbarui halamannya, lalu ganti `describes.commit`. |
 | Halaman menulis "not checked, because the repository folder is not on this computer" | `path` di `repos` tidak ditemukan dari folder `handbook.json`. | Perbaiki path relatifnya, atau clone repo itu ke path tersebut. |
+| `PERINGATAN ... config lokal repository-nya menyetel program yang bisa ikut jalan saat git fetch, jadi fetch tidak dijalankan: core.sshcommand.` | Config lokal repo (`.git/config`) berisi kunci yang menjalankan program saat fetch. Repo yang disalin dari arsip bisa membawa kunci seperti ini. | Jika kunci itu kamu setel sendiri, jalankan `git pull` di repo itu, lalu build tanpa `--fetch`. Jika bukan, hapus kuncinya dengan `git config --local --unset NAMA_KUNCI`. |
 | Titik di gambar alur tidak bergerak | Perangkat pembaca diatur untuk mengurangi gerakan, jadi titiknya diam sampai **Play** ditekan. | Tekan **Play**. |
 | Gambar alur bisa digeser ke samping di ponsel | Gambar diperkecil paling banyak sampai 86% dari ukuran aslinya, supaya teksnya tetap terbaca. | Geser gambar di dalam bingkainya, atau baca daftar bernomor di bawahnya, yang berisi angka yang sama. |
 

@@ -81,6 +81,7 @@ REASON_TEXT = {
     "no-commit": "the commit is not in the repository",
     "no-ref": "the branch is not in the repository",
     "no-fetch": "git fetch failed",
+    "unsafe-config": "the repository's own git config can start programs, so it was not fetched",
 }
 REASON_WARNING = {
     "no-folder": "folder repository-nya tidak ditemukan",
@@ -88,6 +89,10 @@ REASON_WARNING = {
     "no-commit": "commit itu tidak ada di repository",
     "no-ref": "cabangnya tidak ada di repository",
     "no-fetch": "git fetch gagal",
+    "unsafe-config": (
+        "config lokal repository-nya menyetel program yang bisa ikut jalan saat "
+        "git fetch, jadi fetch tidak dijalankan"
+    ),
 }
 
 
@@ -965,9 +970,10 @@ def _freshness_warnings(spec: dict, fresh: dict) -> list[str]:
                     "lalu ganti describes.commit."
                 )
             elif entry.state == "unknown":
+                detail = f": {entry.detail}" if entry.detail else ""
                 warnings.append(
                     f"{where}: commit {entry.commit[:7]} di repo {entry.repo} tidak "
-                    f"bisa diperiksa, karena {REASON_WARNING[entry.reason]}."
+                    f"bisa diperiksa, karena {REASON_WARNING[entry.reason]}{detail}."
                 )
     return warnings
 

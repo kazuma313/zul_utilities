@@ -1082,6 +1082,88 @@ def test_a_missing_repository_folder_is_reported(tmp_path):
     assert plan.fresh["overview"][0].reason == "no-folder"
 
 
+def write_marker_command(marker: Path) -> str:
+    return f"echo ran > '{marker.as_posix()}';"
+
+
+@needs_git
+@pytest.mark.parametrize(
+    ("key", "value", "url"),
+    [
+        ("core.sshCommand", "MARK", "ssh://example.invalid/app.git"),
+        ("remote.origin.uploadpack", "MARK", "LOCAL"),
+        ("credential.helper", "!MARK", "https://example.invalid/app.git"),
+        ("protocol.ext.allow", "always", "ext::sh -c EXT"),
+    ],
+)
+def test_fetch_skips_a_repository_whose_config_can_start_programs(
+    tmp_path, app_repo, key, value, url
+):
+    repo, first, _ = app_repo
+    marker = tmp_path / "ran.txt"
+    command = write_marker_command(marker)
+    origin = tmp_path / "origin.git"
+    run_git(tmp_path, "clone", "-q", "--bare", str(repo), str(origin))
+    url = url.replace("LOCAL", str(origin)).replace("MARK", command)
+    url = url.replace("EXT", command.replace(" ", "% "))
+    run_git(repo, "remote", "add", "origin", url)
+    run_git(repo, "config", key, value.replace("MARK", command))
+
+    plan = bh.prepare(described(first), tmp_path, fetch=True)
+    entry = plan.fresh["overview"][0]
+
+    assert (entry.reason, entry.detail) == ("unsafe-config", key.lower())
+    assert not marker.exists()
+    assert any(
+        f"jadi fetch tidak dijalankan: {key.lower()}." in w for w in plan.warnings
+    )
+
+
+@needs_git
+def test_fetch_runs_no_hooks_from_the_repository(tmp_path):
+    work = new_repo(tmp_path / "work")
+    (work / "a.txt").write_text("one\n", encoding="utf-8")
+    first = commit_all(work, "first")
+    origin = tmp_path / "origin.git"
+    run_git(tmp_path, "clone", "-q", "--bare", str(work), str(origin))
+    repo = tmp_path / "app"
+    run_git(tmp_path, "clone", "-q", str(origin), str(repo))
+    marker = tmp_path / "hook-ran.txt"
+    hook = repo / ".git" / "hooks" / "reference-transaction"
+    hook.write_text(
+        f"#!/bin/sh\n{write_marker_command(marker)}\n", encoding="utf-8", newline="\n"
+    )
+    hook.chmod(0o755)
+    run_git(repo, "update-ref", "refs/heads/probe", "HEAD")
+    assert marker.exists(), "git on this computer should run the hook"
+    marker.unlink()
+    (work / "a.txt").write_text("two\n", encoding="utf-8")
+    commit_all(work, "second")
+    run_git(work, "push", "-q", str(origin), "main")
+
+    plan = bh.prepare(described(first, paths=[]), tmp_path, fetch=True)
+    entry = plan.fresh["overview"][0]
+
+    assert (entry.ref, entry.state, entry.newer) == ("origin/main", "behind", 1)
+    assert not marker.exists()
+
+
+@needs_git
+def test_only_the_repositorys_own_config_is_judged(tmp_path, monkeypatch):
+    user_config = tmp_path / "user.gitconfig"
+    user_config.write_text("[credential]\n\thelper = manager\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user_config))
+    repo = new_repo(tmp_path / "app")
+
+    assert hl.risky_config(repo) == []
+
+    extra = repo / ".git" / "extra.cfg"
+    extra.write_text('[remote "origin"]\n\tuploadpack = x\n', encoding="utf-8")
+    run_git(repo, "config", "include.path", "extra.cfg")
+
+    assert hl.risky_config(repo) == ["remote.origin.uploadpack"]
+
+
 @pytest.mark.parametrize(
     ("describes", "message"),
     [
