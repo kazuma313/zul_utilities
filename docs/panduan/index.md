@@ -61,6 +61,7 @@ Kemampuan yang di dalamnya ada model AI yang bekerja, dengan model lokal lewat O
 | Membuat silabus dan materi belajar dari topik, PDF, gambar, atau dokumen, dengan model lokal | [Membuat silabus dan materi belajar](membuat-silabus-dan-materi.md) |
 | Membuat infografis satu lembar 4:5 untuk menjelaskan produk, dengan model yang hanya mengisi JSON | [Membuat infografis satu lembar](membuat-infografis.md) |
 | Membuat video recap akhir tahun gaya kredit film dari footage dan lagu, dengan code assistant yang bisa melihat gambar | [Membuat video recap gaya Clip](membuat-video-clip.md) |
+| Membuat video recap vertikal dari foto dan video HP, dengan kartu yang jatuh di ketukan lagu dan code assistant yang bisa melihat gambar | [Membuat video photo dump](membuat-video-photo-dump.md) |
 | Memotong dokumen menjadi chunk berkonteks untuk vector database, dengan model lokal | [Menyiapkan dokumen untuk RAG](menyiapkan-dokumen-untuk-rag.md) |
 
 ## Computer Vision

@@ -1,0 +1,22 @@
+{
+  "name": "photo-dump",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Template gaya photo dump: foto dan klip jatuh di ketukan lagu, judul muncul huruf demi huruf",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render PhotoDump out/dump.mp4 --concurrency=6",
+    "still": "remotion still PhotoDump out/still.png --frame=30"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.0",
+    "typescript": "5.8.3"
+  }
+}

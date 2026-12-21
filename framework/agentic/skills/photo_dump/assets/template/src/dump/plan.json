@@ -1,0 +1,28 @@
+{
+  "theme": "story",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "durationInFrames": 90,
+  "music": null,
+  "musicStartFrame": 0,
+  "layers": [],
+  "labels": [],
+  "titles": [
+    {
+      "text": "2026",
+      "font": "big",
+      "size": 360,
+      "color": "#C8483F",
+      "y": 960,
+      "steps": [
+        {"frame": 0, "mask": "1000"},
+        {"frame": 15, "mask": "1100"},
+        {"frame": 30, "mask": "1110"},
+        {"frame": 45, "mask": "1111"}
+      ],
+      "end": 90
+    }
+  ],
+  "credits": null
+}
