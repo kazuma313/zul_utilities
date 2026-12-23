@@ -1,0 +1,126 @@
+{
+  "title": "Membaca satu piksel, bukan rata-rata",
+  "lead": "Kenapa test yang membaca warna rata-rata tidak bisa membuktikan bahwa gambar sudah dibalik ke arah yang benar? Alat ukur yang tidak bisa melihat kesalahan membuat test lulus atau gagal karena alasan yang salah. Modul ini mengikuti test cermin di alat Sari, dari angka 143 yang membingungkan sampai cara membaca yang benar.",
+  "objectives": [
+    "Menjelaskan kenapa memperkecil frame ke 2x1 piksel mencampur warna sisi kiri dan kanan",
+    "Membuat gambar uji yang sisi kiri dan kanannya berbeda warna, lalu membaca satu piksel di dekat setiap tepi",
+    "Membandingkan test yang lolos karena alat ukurnya buta dengan test yang benar-benar memeriksa arah gambar"
+  ],
+  "prior": "Di modul 2 Anda mengenali klip yang tersimpan dengan cermin dari determinan display matrix-nya, lalu membaliknya dengan hflip. Modul ini membahas cara membuktikan bahwa hasilnya sudah menghadap ke arah yang benar.",
+  "chapters": [
+    {
+      "title": "Gambar uji yang jawabannya terlihat",
+      "what": "Gambar uji dibuat supaya jawaban benarnya terlihat langsung. Untuk menguji arah kiri-kanan, sisi kiri dan kanan gambar diberi warna yang berbeda. Kalau gambar terbalik, warnanya ikut bertukar.",
+      "terms": [
+        {"term": "test pattern", "meaning": "Gambar atau video buatan dengan pola yang sudah diketahui, misalnya dua warna, garis, atau angka, supaya hasil alat bisa dicek tanpa menebak."}
+      ],
+      "how": "Sari membuat video 1 detik dengan ffmpeg: kotak merah 160x90 di kiri dan kotak biru 160x90 di kanan, digabung dengan hstack menjadi 320x90. Lalu ia menyalin video itu dengan opsi -display_hflip, yang hanya menambah cermin ke metadata tanpa mengubah piksel. Hasilnya klip uji yang perilakunya sama dengan klip HP tercermin milik Budi. Jawaban benarnya jelas: setelah alat membaliknya, merah harus kembali di kiri dan biru di kanan.",
+      "steps": ["Merah 160x90 di kiri", "Biru 160x90 di kanan", "Gabung menjadi 320x90", "Salin dengan -display_hflip"],
+      "why": "Gambar uji ini punya jawaban yang tidak bisa diperdebatkan. Yang belum pasti adalah cara membaca warnanya dari hasil alat.",
+      "objective": 2
+    },
+    {
+      "title": "Rata-rata yang mencampur kiri dan kanan",
+      "what": "Cara cepat membaca warna adalah memperkecil frame menjadi beberapa piksel, lalu membaca angkanya. Tetapi memperkecil berarti merata-rata. Piksel hasilnya berisi campuran banyak piksel asli, dan campuran itu bisa melewati batas kiri dan kanan.",
+      "terms": [
+        {"term": "downscale", "meaning": "Memperkecil gambar. Setiap piksel hasilnya dihitung dari beberapa piksel asli di sekitarnya, jadi warnanya bercampur."}
+      ],
+      "how": "Test pertama Sari memperkecil frame hasil alat dengan scale=2:1, lalu membandingkan piksel kiri dan kanan. Test itu gagal dengan pesan assert (143 > 143): merah dan biru di piksel kiri sama-sama 143. Filter pengecil ffmpeg mengambil piksel dari daerah yang lebar, jadi kedua sisi ikut tercampur. Piksel kiri bukan lagi merah, tetapi campuran merah dan biru. Angka itu tidak berkata apa pun tentang arah gambar.",
+      "steps": ["Perkecil frame ke 2x1", "Kiri: merah 143, biru 143", "Kedua sisi tercampur", "Arah gambar tidak terbaca"],
+      "why": "Test itu gagal, tetapi bukan karena alatnya salah. Alat ukurnya yang tidak bisa melihat arah. Bab berikutnya mengganti cara membaca, bukan alatnya.",
+      "objective": 1
+    },
+    {
+      "title": "Satu piksel di dekat setiap tepi",
+      "what": "Daripada merata-rata, baca nilai satu piksel di tempat tertentu. Untuk arah kiri-kanan, cukup satu piksel di dekat tepi kiri dan satu di dekat tepi kanan, di tengah tinggi gambar.",
+      "terms": [
+        {"term": "pixel sampling", "meaning": "Membaca nilai piksel tertentu dari gambar apa adanya, tanpa memperkecil atau merata-rata lebih dulu."},
+        {"term": "rawvideo", "meaning": "Format keluaran ffmpeg berisi angka piksel mentah tanpa kompresi. Dengan -pix_fmt rgb24, setiap piksel tertulis sebagai tiga byte: merah, hijau, dan biru."}
+      ],
+      "how": "Sari menulis fungsi left_and_right(path). Fungsi itu meminta ffmpeg mengeluarkan frame pertama sebagai rawvideo rgb24, lalu membaca byte-nya di Python. Satu piksel diambil di dekat tepi kiri dan satu di dekat tepi kanan, di setengah tinggi gambar. Syarat lulusnya memakai tanda lebih besar yang tegas: di kiri merah lebih besar dari biru, dan di kanan biru lebih besar dari merah. Test juga memeriksa bahwa log alat menandai klip itu dengan \"(cermin dibalik)\".",
+      "steps": ["Keluarkan frame sebagai rgb24", "Baca 1 piksel dekat tepi kiri", "Baca 1 piksel dekat tepi kanan", "Kiri merah > biru, kanan sebaliknya"],
+      "why": "Pembacaan ini tidak bisa salah arah, karena dua piksel itu tidak pernah bercampur. Pertanyaan terakhir: bagaimana tahu bahwa sebuah test benar-benar bisa gagal?",
+      "objective": 2
+    },
+    {
+      "title": "Test yang buta dan test yang melihat",
+      "what": "Test dengan alat ukur yang buta bisa lulus walaupun alatnya salah. Test yang baik gagal saat alatnya salah. Cara mengeceknya adalah menjalankan test pada hasil yang sengaja dibuat salah.",
+      "terms": [],
+      "how": "Andaikan syarat Sari adalah merah >= biru di kiri. Dengan alat ukur rata-rata, 143 >= 143 benar, jadi test lulus walaupun klip tidak pernah dibalik. Itu test yang buta. Untuk test piksel tunggal, Sari mematikan hflip sebentar lalu menjalankannya: piksel kiri sekarang biru, jadi test gagal seperti seharusnya. Setelah hflip dinyalakan lagi, test lulus. Sekarang Sari tahu test itu memeriksa arah gambar, bukan sekadar berjalan tanpa error.",
+      "steps": ["Syarat >= dengan rata-rata: buta", "Matikan hflip sebentar", "Test piksel tunggal: gagal", "Nyalakan lagi: test lulus"],
+      "why": "Test yang pernah terlihat gagal pada hasil yang salah bisa dipercaya saat ia lulus. Cara yang sama berlaku untuk setiap ukuran yang dipakai di test lain.",
+      "objective": 3
+    }
+  ],
+  "demo": {
+    "title": "Dari angka 143 ke dua piksel yang jelas",
+    "instruction": "Perhatikan apa yang dibaca test di setiap langkah, dan apakah angka itu bisa membedakan kiri dari kanan.",
+    "steps": [
+      {"label": "Gambar uji: merah kiri, biru kanan", "detail": "Klip 320x90 disalin dengan cermin di metadata, seperti klip HP Budi."},
+      {"label": "Alat membalik dengan hflip", "detail": "Alat membaca display matrix, menemukan cermin, lalu menambah hflip sesudah rotasi."},
+      {"label": "Test lama: perkecil ke 2x1", "detail": "Piksel kiri bernilai merah 143 dan biru 143. Arah gambar tidak terbaca."},
+      {"label": "Test baru: satu piksel per tepi", "detail": "Frame dibaca sebagai rgb24. Di kiri merah lebih besar dari biru, di kanan biru lebih besar dari merah."},
+      {"label": "Cek test: matikan hflip", "detail": "Tanpa hflip, piksel kiri biru dan test gagal. Test itu memang bisa melihat kesalahan."}
+    ]
+  },
+  "summary": [
+    "Gambar uji dua warna membuat arah kiri-kanan bisa dicek tanpa menebak.",
+    "Memperkecil frame merata-rata banyak piksel, jadi piksel kiri berisi campuran merah dan biru: 143 dan 143.",
+    "Membaca satu piksel di dekat setiap tepi dari keluaran rawvideo rgb24 tidak mencampur kedua sisi.",
+    "Syarat lulus memakai tanda lebih besar yang tegas, dan test juga memeriksa catatan \"(cermin dibalik)\" di log.",
+    "Test baru dipercaya setelah terbukti gagal pada hasil yang sengaja dibuat salah.",
+    "Belum terjawab: bagaimana memastikan file yang dibaca test sudah selesai ditulis oleh program lain."
+  ],
+  "quiz": [
+    {
+      "question": "Andi memperkecil frame 1920x1080 menjadi 1x1 piksel untuk memeriksa apakah langit ada di bagian atas. Apa masalahnya?",
+      "right": "Satu piksel itu campuran seluruh frame, jadi atas dan bawah tidak terbaca",
+      "wrong": ["Tidak ada masalah, warna langit tetap dominan", "Memperkecil hanya mengubah ukuran, bukan warna"],
+      "why": "Memperkecil berarti merata-rata. Piksel hasilnya berisi campuran semua bagian frame, jadi posisi warna hilang. Lihat bab 2.",
+      "objective": 1
+    },
+    {
+      "question": "Sari ingin menguji bahwa alatnya tidak membalik gambar atas-bawah. Gambar uji apa yang ia buat?",
+      "right": "Gambar dengan warna berbeda di bagian atas dan bawah",
+      "wrong": ["Gambar satu warna penuh", "Gambar dengan warna berbeda di kiri dan kanan"],
+      "why": "Gambar uji harus berubah kalau kesalahan yang diuji terjadi. Untuk atas-bawah, warnanya dibedakan di atas dan bawah. Lihat bab 1.",
+      "objective": 2
+    },
+    {
+      "question": "Frame hasil dibaca sebagai rgb24. Piksel dekat tepi kiri bernilai 30, 20, 220, dan dekat tepi kanan 225, 15, 25. Apa kesimpulannya?",
+      "right": "Gambar masih terbalik: biru di kiri, merah di kanan",
+      "wrong": ["Gambar sudah benar: merah di kiri", "Belum bisa dinilai tanpa merata-rata dulu"],
+      "why": "Urutan rgb24 adalah merah, hijau, biru. Di kiri, biru 220 lebih besar dari merah 30, jadi kiri berwarna biru. Gambar uji meminta merah di kiri. Lihat bab 3.",
+      "objective": 2
+    },
+    {
+      "question": "Test lama memakai syarat merah >= biru di kiri, dan nilainya 143 dan 143. Test itu lulus. Apa artinya?",
+      "right": "Test lulus karena alat ukurnya buta, bukan karena gambarnya benar",
+      "wrong": ["Gambar sudah menghadap ke arah yang benar", "Merah dan biru seimbang, jadi hasilnya aman"],
+      "why": "143 >= 143 benar untuk gambar yang terbalik maupun yang tidak. Test seperti ini tidak pernah bisa gagal karena arah. Lihat bab 4.",
+      "objective": 3
+    },
+    {
+      "question": "Bagaimana Sari memastikan test piksel tunggal benar-benar memeriksa arah gambar?",
+      "right": "Menjalankannya pada hasil tanpa hflip dan melihatnya gagal",
+      "wrong": ["Menjalankannya tiga kali dan melihatnya selalu lulus", "Menambah lebih banyak klip uji yang benar"],
+      "why": "Test yang bisa dipercaya pernah gagal pada hasil yang sengaja dibuat salah. Lulus berkali-kali tidak membuktikan bahwa test itu bisa gagal. Lihat bab 4.",
+      "objective": 3
+    }
+  ],
+  "exercises": [
+    {
+      "title": "Angka 143 di test cermin",
+      "task": "Gambar uji Sari merah di kiri dan biru di kanan, 320x90 piksel. Setelah diperkecil ke 2x1 piksel, piksel kiri bernilai merah 143 dan biru 143. Tulis kenapa angka itu tidak membuktikan apa pun, lalu tulis cara membaca yang benar dan syarat lulusnya.",
+      "expected": "Perkecilan mencampur kedua sisi, jadi merah dan biru di piksel kiri sama. Baca frame sebagai rgb24, ambil satu piksel dekat tepi kiri dan kanan di tengah tinggi. Lulus kalau di kiri merah > biru dan di kanan biru > merah.",
+      "objective": 2
+    },
+    {
+      "title": "Gambar uji untuk rotasi",
+      "task": "Alat Sari juga memutar klip 90 derajat searah jarum jam. Rancang gambar uji dan dua pembacaan piksel yang membuktikan arah putarnya benar. Tulis juga cara memastikan test itu bisa gagal.",
+      "expected": "Merah di bagian atas, biru di bawah. Setelah diputar searah jarum jam, merah pindah ke kanan. Syarat: dekat tepi kanan merah > biru, dekat tepi kiri biru > merah. Cek: putar ke arah sebaliknya, test harus gagal.",
+      "objective": 3
+    }
+  ],
+  "next": "Test sekarang membaca piksel yang benar, tetapi file yang dibacanya dibuat oleh program lain; modul 4 membahas cara tahu file itu sudah selesai ditulis."
+}

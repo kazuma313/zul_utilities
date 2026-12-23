@@ -1,0 +1,129 @@
+{
+  "title": "Config repository yang menjalankan program saat git fetch",
+  "lead": "Bagaimana repository salinan dari orang lain bisa menjalankan program, padahal alat Anda hanya menjalankan git fetch? Folder .git berisi file config, dan beberapa kuncinya menunjuk ke program yang dijalankan git. Modul ini mengikuti alat buku panduan Andi saat mengambil 4 repository kiriman Sari dan Budi.",
+  "objectives": [
+    "Menyebutkan kunci config yang bisa menjalankan program saat fetch, misalnya core.sshCommand, remote.origin.uploadpack, dan credential.helper",
+    "Membuat panggilan git yang mematikan hook, fsmonitor, ext transport, dan maintenance otomatis lewat opsi -c",
+    "Membaca config scope dengan git config --list --show-scope untuk menolak repository yang local config-nya berbahaya",
+    "Menjelaskan kenapa config global milik pengguna tidak ikut dinilai"
+  ],
+  "prior": "Di modul 3 Anda memanggil git lewat path absolut, jadi program yang jalan memang git yang asli. Modul ini membahas apa yang bisa dijalankan git asli itu sendiri, karena repository salinan membawa config-nya sendiri.",
+  "chapters": [
+    {
+      "title": "Config yang ikut tersalin bersama repository",
+      "what": "Setiap repository menyimpan pengaturannya di file .git/config. File itu ikut tersalin kalau repository dikirim sebagai arsip, misalnya file zip. Beberapa kunci di dalamnya bukan pengaturan biasa, tetapi nama program yang dijalankan git.",
+      "terms": [
+        {"term": "local config", "meaning": "Pengaturan git di file .git/config milik satu repository. Siapa pun yang membuat atau mengirim repository itu bisa mengisinya."},
+        {"term": "core.sshCommand", "meaning": "Kunci config berisi perintah yang dijalankan git untuk tersambung lewat SSH. Isinya bisa perintah apa pun, bukan hanya ssh."}
+      ],
+      "how": "Budi mengirim repository dokumentasi sebagai file zip. Di .git/config-nya ada core.sshCommand. Saat alat Andi menjalankan git fetch ke remote SSH, git menjalankan perintah itu, bukan ssh biasa. Kunci lain bekerja dengan cara mirip. remote.origin.uploadpack menentukan program di sisi remote, dan untuk remote berupa folder lokal, program itu jalan di laptop Andi. credential.helper dijalankan saat git butuh kata sandi. protocol.ext.allow membuka transport ext::, yang isinya adalah perintah.",
+      "steps": ["Repository dikirim sebagai zip", ".git/config ikut tersalin", "Kunci berisi nama program", "git fetch menjalankannya"],
+      "why": "Alat yang hanya mengambil data ternyata bisa menjalankan program pilihan pengirim repository. Bab berikutnya membahas pengaturan yang bisa dimatikan dari baris perintah.",
+      "objective": 1
+    },
+    {
+      "title": "Mematikan yang bisa dimatikan dengan -c",
+      "what": "Opsi -c di baris perintah git mengalahkan nilai dari config repository. Andi memakai opsi itu untuk mematikan semua yang bisa menjalankan program tanpa diminta, di setiap panggilan git.",
+      "terms": [
+        {"term": "hook", "meaning": "Skrip di folder .git/hooks, atau di folder yang ditunjuk core.hooksPath, yang dijalankan git pada kejadian tertentu, misalnya sebelum commit."},
+        {"term": "fsmonitor", "meaning": "Program yang ditanya git tentang file yang berubah, supaya perintah status lebih cepat. Nilai core.fsmonitor bisa berisi perintah apa pun."},
+        {"term": "ext transport", "meaning": "Cara tersambung ke remote lewat URL ext::, yang isinya adalah perintah yang dijalankan git."}
+      ],
+      "how": "Andi menulis satu daftar pengaturan aman: core.fsmonitor=false, core.hooksPath ke perangkat kosong (os.devnull), log.showSignature=false, protocol.ext.allow=never, dan maintenance.auto=false. Fungsi git() di alatnya mengubah daftar itu menjadi pasangan -c dan menaruhnya di setiap panggilan, sebelum -C folder dan perintahnya. Repository C dari Sari menyetel core.fsmonitor, tetapi -c core.fsmonitor=false mengalahkannya. Fetch juga memakai --no-recurse-submodules, supaya submodule tidak ikut diambil.",
+      "steps": ["Daftar pengaturan aman", "Ubah jadi pasangan -c", "Pasang di setiap panggilan git", "fsmonitor repository kalah"],
+      "why": "Opsi -c menutup hook, fsmonitor, ext transport, dan maintenance tanpa mengubah config siapa pun. Tetapi core.sshCommand dan credential.helper tidak bisa dinetralkan dengan cara itu tanpa mengganggu pengaturan milik pengguna. Untuk kunci seperti itu, alat harus memutuskan sebelum fetch.",
+      "objective": 2
+    },
+    {
+      "title": "Membaca scope sebelum fetch",
+      "what": "git config --list --show-scope menampilkan setiap kunci beserta asalnya: system, global, local, atau worktree. Dari daftar itu, alat bisa melihat kunci mana yang ditulis pengirim repository.",
+      "terms": [
+        {"term": "config scope", "meaning": "Asal sebuah kunci config: system (seluruh komputer), global (satu pengguna), local (satu repository), atau worktree. Kunci local dan worktree datang bersama repository."}
+      ],
+      "how": "Sebelum fetch, alat Andi menjalankan git config --list --show-scope --includes --name-only -z di setiap repository. Opsi --includes ikut membaca file yang di-include dari config lokal. Alat lalu mencocokkan kunci dari scope local dan worktree dengan daftar kunci yang menjalankan program, misalnya core.sshCommand, core.askPass, credential.helper, remote.origin.uploadpack, dan semua kunci protocol. Repository B menyetel core.sshCommand, jadi tidak di-fetch, dan peringatannya menyebut kunci itu. Kalau config tidak bisa dibaca, fetch juga tidak dijalankan.",
+      "steps": ["Baca config dengan --show-scope", "Ambil kunci local dan worktree", "Cocokkan dengan daftar berbahaya", "Ada yang cocok: tidak di-fetch"],
+      "why": "Repository yang berbahaya tidak di-fetch, dan pemakai tahu kunci mana penyebabnya. Pertanyaan yang tersisa: kenapa kunci yang sama di config global pengguna tidak ikut ditolak?",
+      "objective": 3
+    },
+    {
+      "title": "Config milik pengguna tidak dinilai",
+      "what": "Config global dan system ditulis oleh pemakai komputer atau administratornya, bukan oleh pengirim repository. Alat hanya menilai isi yang datang bersama repository.",
+      "terms": [],
+      "how": "Andi sendiri memakai core.sshCommand di config global untuk memilih kunci SSH-nya. Kalau alat menolak semua repository karena kunci itu, alatnya tidak bisa dipakai di laptop Andi sama sekali. Orang yang bisa mengubah config global Andi juga sudah bisa menjalankan program apa pun di laptopnya, jadi menolak kunci itu tidak menambah keamanan. Karena itu alat hanya menolak kunci dari scope local dan worktree. Pengaturan aman dari -c tetap dipasang di setiap panggilan, apa pun isi config global-nya.",
+      "steps": ["Global: ditulis pemakai sendiri", "Local: datang bersama repository", "Tolak hanya kunci local", "-c tetap dipasang selalu"],
+      "why": "Batasnya jelas: yang dinilai adalah isi yang datang dari orang lain. Alat tetap aman tanpa mengganggu pengaturan pemakainya sendiri.",
+      "objective": 4
+    }
+  ],
+  "demo": {
+    "title": "Repository kiriman dan keputusan alat",
+    "instruction": "Perhatikan scope setiap kunci, dan apakah opsi -c cukup untuk menetralkannya.",
+    "steps": [
+      {"label": "Repository A: bersih", "detail": "Tidak ada kunci berbahaya di scope local. Fetch jalan dengan semua pengaturan aman dari -c."},
+      {"label": "Repository B: core.sshCommand", "detail": "Kunci ini ada di scope local dan tidak bisa dinetralkan dengan -c. Fetch tidak dijalankan, dan peringatan menyebut kuncinya."},
+      {"label": "Repository C: core.fsmonitor", "detail": "Kunci ini ada di scope local, tetapi -c core.fsmonitor=false mengalahkannya. Fetch tetap jalan dengan aman."},
+      {"label": "Config tidak terbaca", "detail": "Kalau git config gagal dibaca, alat tidak tahu isinya. Repository itu tidak di-fetch."},
+      {"label": "Config global Andi: sshCommand", "detail": "Kunci ini milik Andi sendiri di scope global. Alat tidak menolaknya, karena bukan bagian dari repository kiriman."}
+    ]
+  },
+  "summary": [
+    "Repository yang dikirim sebagai arsip membawa .git/config-nya sendiri, dan beberapa kuncinya berisi program yang dijalankan git.",
+    "core.sshCommand, remote.origin.uploadpack, credential.helper, dan transport ext:: bisa menjalankan program saat git fetch.",
+    "Opsi -c di setiap panggilan mematikan hook, fsmonitor, ext transport, tampilan tanda tangan, dan maintenance otomatis.",
+    "Kunci yang tidak bisa dinetralkan dengan -c dibaca dari scope local dan worktree; repository yang menyetelnya tidak di-fetch, dan peringatannya menyebut kuncinya.",
+    "Config global dan system milik pemakai sendiri, jadi tidak ikut dinilai.",
+    "Belum terjawab: bagaimana memastikan file yang ditulis alat tetap berada di folder kerjanya."
+  ],
+  "quiz": [
+    {
+      "question": "Sari mengirim repository sebagai zip. Alat Andi hanya menjalankan git fetch. Kenapa itu masih bisa menjalankan program pilihan Sari?",
+      "right": ".git/config ikut tersalin dan bisa berisi kunci seperti core.sshCommand",
+      "wrong": ["git fetch selalu menjalankan semua skrip di repository", "Tidak bisa, fetch hanya mengambil data"],
+      "why": "Config lokal ikut di dalam arsip. Beberapa kuncinya berisi nama program yang dijalankan git saat fetch. Lihat bab 1.",
+      "objective": 1
+    },
+    {
+      "question": "Repository C menyetel core.fsmonitor ke sebuah skrip. Alat Andi memasang -c core.fsmonitor=false. Apa yang terjadi saat fetch?",
+      "right": "Fetch jalan, dan skrip itu tidak dijalankan",
+      "wrong": ["Skrip tetap jalan karena config repository menang", "Repository ditolak dan tidak di-fetch"],
+      "why": "Nilai dari opsi -c mengalahkan nilai di config repository. fsmonitor bisa dinetralkan dengan cara ini, jadi repository tidak perlu ditolak. Lihat bab 2.",
+      "objective": 2
+    },
+    {
+      "question": "git config --show-scope di repository B menampilkan baris local core.sshcommand. Apa keputusan alat?",
+      "right": "Tidak di-fetch, dan peringatannya menyebut core.sshcommand",
+      "wrong": ["Fetch dengan -c core.sshCommand=ssh supaya tetap jalan", "Fetch biasa, karena SSH memang butuh perintah"],
+      "why": "Mengganti kunci ini dengan -c akan menimpa pengaturan SSH milik pemakai. Repository yang menyetelnya di scope local tidak di-fetch, dan pemakai diberi tahu kuncinya. Lihat bab 3.",
+      "objective": 3
+    },
+    {
+      "question": "git config di sebuah repository gagal dibaca karena file config-nya rusak. Apa yang sebaiknya dilakukan alat?",
+      "right": "Tidak menjalankan fetch, karena isi config tidak diketahui",
+      "wrong": ["Menjalankan fetch, karena tidak ada kunci berbahaya yang terbaca", "Menghapus file config, lalu fetch"],
+      "why": "Tidak terbaca bukan berarti aman. Alat yang fail closed berhenti saat tidak bisa memeriksa. Lihat bab 3.",
+      "objective": 3
+    },
+    {
+      "question": "Andi memakai core.sshCommand di config global-nya untuk memilih kunci SSH. Kenapa alat tidak menolak semua repository karena kunci itu?",
+      "right": "Kunci global ditulis Andi sendiri, bukan pengirim repository",
+      "wrong": ["Kunci global tidak pernah dibaca git saat fetch", "core.sshCommand hanya berbahaya di Windows"],
+      "why": "Alat menilai isi yang datang bersama repository. Orang yang bisa mengubah config global Andi sudah bisa menjalankan program di laptopnya. Lihat bab 4.",
+      "objective": 4
+    }
+  ],
+  "exercises": [
+    {
+      "title": "Empat repository dokumentasi",
+      "task": "Andi mengambil 4 repository dokumentasi. Repository B menyetel core.sshCommand di local config-nya, repository C menyetel core.fsmonitor, dan dua lainnya bersih. Tulis apa yang dilakukan alat untuk setiap repository dan peringatan yang muncul.",
+      "expected": "A dan D: di-fetch dengan semua -c aman. B: tidak di-fetch; peringatan menyebut core.sshcommand. C: di-fetch, karena -c core.fsmonitor=false mengalahkan config-nya. Hanya B yang memunculkan peringatan.",
+      "objective": 3
+    },
+    {
+      "title": "Daftar -c untuk alat Anda",
+      "task": "Tulis daftar pasangan -c yang Anda pasang di setiap panggilan git. Untuk setiap pasangan, tulis apa yang dicegahnya jalan.",
+      "expected": "core.fsmonitor=false (program fsmonitor), core.hooksPath ke perangkat kosong (hook), log.showSignature=false (program tanda tangan), protocol.ext.allow=never (perintah di URL ext::), maintenance.auto=false (maintenance otomatis).",
+      "objective": 2
+    }
+  ],
+  "next": "Alat Andi sekarang hanya menjalankan program yang ia pilih sendiri; modul 5 membahas sisi keluarannya, yaitu memastikan setiap file yang ditulis alat tetap berada di folder kerjanya."
+}

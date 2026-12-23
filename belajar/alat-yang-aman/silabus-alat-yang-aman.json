@@ -1,0 +1,174 @@
+{
+  "topic": "Alat baris perintah yang aman",
+  "title": "Belajar membuat alat baris perintah yang aman dari nol",
+  "lead": "Silabus ini untuk orang yang menulis alat baris perintah kecil dengan Python, misalnya skrip yang memanggil ffmpeg atau git. Anda belajar mengenali isi buatan orang lain yang masuk ke alat Anda, lalu menutup jalannya menuju program yang dijalankan dan file yang ditulis. Di akhir, Anda bisa merapikan satu alat sebelum dipakai orang lain atau dibagikan di repository publik.",
+  "level": "Pemula",
+  "assumptions": "Anda sudah bisa menulis skrip Python yang menjalankan program lain dan menulis test dengan pytest. Waktu belajar sekitar 3 jam per minggu, dengan satu alat milik Anda sendiri sebagai bahan latihan.",
+  "map_note": "Tahap Fondasi memetakan isi buatan orang lain dan menutup jalan yang paling sering: angka yang ditempel ke perintah. Tahap Inti membahas program yang ikut jalan tanpa sengaja. Tahap Penerapan menjaga apa yang keluar dari alat: file yang ditulis dan isi yang dibagikan.",
+  "running_example": "Andi merawat dua alat baris perintah milik komunitas Kebun Melati. Alat pertama memotong video kegiatan dengan ffmpeg menurut file rencana JSON. Alat kedua mengambil 4 repository dokumentasi dengan git fetch, lalu menyusun satu buku panduan. File rencana dan repository itu dikirim Sari dan Budi dari",
+  "outcomes": [
+    "Memetakan isi buatan orang lain ke perintah, nama file, dan program yang dijalankan",
+    "Memeriksa setiap angka dari file rencana sebelum masuk ke perintah program lain",
+    "Memanggil program lewat path absolut, tanpa mencarinya di folder kerja",
+    "Menjalankan git fetch di repository salinan tanpa menjalankan program dari config-nya",
+    "Membatasi alat supaya hanya menulis di satu folder dan tidak menimpa file sumber",
+    "Memindai kata pribadi di perubahan sebelum push ke repository publik"
+  ],
+  "stages": [
+    {
+      "name": "Fondasi",
+      "modules": [
+        {
+          "number": 1,
+          "title": "Input yang datang dari orang lain",
+          "question": "Bagian mana dari alat baris perintah yang membawa isi buatan orang lain, walaupun pemakainya tidak mengetik apa-apa?",
+          "objectives": [
+            "Menyebutkan input yang tidak ditulis pemakai alat: file rencana, nama file, repository salinan, dan folder kerja",
+            "Membuat tabel yang menghubungkan setiap input ke tempat ia dipakai: argumen program, nama file keluaran, atau program yang dijalankan",
+            "Menjelaskan kenapa alat yang hanya membaca tetap bisa menjalankan program buatan orang lain"
+          ],
+          "terms": [
+            "trust boundary",
+            "untrusted input",
+            "subprocess",
+            "attack surface"
+          ],
+          "exercise": "Ambil satu skrip Anda yang memanggil program lain. Tulis tabel berisi setiap input, siapa yang menulisnya, dan ke mana input itu masuk: argumen program, nama file keluaran, atau program yang dijalankan.",
+          "result": "Bisa memetakan input yang tidak tepercaya",
+          "hours": 2,
+          "source": ""
+        },
+        {
+          "number": 2,
+          "title": "Angka dari file rencana di dalam perintah ffmpeg",
+          "question": "Bagaimana satu nilai di file JSON bisa menambah filter baru ke perintah ffmpeg, dan bagaimana mencegahnya?",
+          "objectives": [
+            "Menjelaskan bagaimana teks yang ditempel ke string filtergraph bisa menutup ekspresi dan menambah filter sendiri",
+            "Membuat fungsi yang membaca setiap angka dari file rencana sebagai float dalam rentang yang sah, dan menolak nilai lain",
+            "Membandingkan argumen subprocess dalam bentuk daftar dengan string filtergraph: bagian mana yang tetap perlu diperiksa",
+            "Membuat test yang memakai nilai jahat dan gagal di kode lama"
+          ],
+          "terms": [
+            "filtergraph",
+            "injection",
+            "validation",
+            "fail closed"
+          ],
+          "exercise": "File rencana Andi berisi crop_x bernilai \"0.5\", true, 1.4, dan \"0.5',movie=lain.png\". Tulis tabel berisi setiap nilai, apa yang terjadi di kode lama, dan keputusan kode baru.",
+          "result": "Bisa menolak angka rencana yang tidak sah",
+          "hours": 2,
+          "source": ""
+        }
+      ]
+    },
+    {
+      "name": "Inti",
+      "modules": [
+        {
+          "number": 3,
+          "title": "Program yang dicari dengan nama saja",
+          "question": "Kenapa skrip yang memanggil git dengan nama saja bisa menjalankan file lain di Windows?",
+          "objectives": [
+            "Menjelaskan urutan tempat yang diperiksa Windows saat program dipanggil tanpa path lengkap",
+            "Membuat fungsi yang mencari program hanya di folder PATH yang absolut dan di luar folder proyek",
+            "Menjelaskan kenapa variabel NoDefaultCurrentDirectoryInExePath bisa menyembunyikan bug ini saat diuji"
+          ],
+          "terms": [
+            "PATH environment variable",
+            "current directory",
+            "absolute path",
+            "NoDefaultCurrentDirectoryInExePath"
+          ],
+          "exercise": "Folder dokumentasi kiriman Budi berisi git.exe palsu di folder teratasnya. Tulis urutan tempat yang diperiksa Windows saat skrip memanggil \"git\" dari folder itu, lalu tulis perubahan skrip yang membuat git.exe palsu itu tidak pernah jalan.",
+          "result": "Bisa memanggil program lewat path absolut",
+          "hours": 2,
+          "source": ""
+        },
+        {
+          "number": 4,
+          "title": "Config repository yang menjalankan program saat git fetch",
+          "question": "Bagaimana repository salinan dari orang lain bisa menjalankan program, padahal alat Anda hanya menjalankan git fetch?",
+          "objectives": [
+            "Menyebutkan kunci config yang bisa menjalankan program saat fetch, misalnya core.sshCommand, remote.origin.uploadpack, dan credential.helper",
+            "Membuat panggilan git yang mematikan hook, fsmonitor, ext transport, dan maintenance otomatis lewat opsi -c",
+            "Membaca config scope dengan git config --list --show-scope untuk menolak repository yang local config-nya berbahaya",
+            "Menjelaskan kenapa config global milik pengguna tidak ikut dinilai"
+          ],
+          "terms": [
+            "local config",
+            "config scope",
+            "core.sshCommand",
+            "hook",
+            "fsmonitor",
+            "ext transport"
+          ],
+          "exercise": "Andi mengambil 4 repository dokumentasi. Repository B menyetel core.sshCommand di local config-nya, repository C menyetel core.fsmonitor, dan dua lainnya bersih. Tulis apa yang dilakukan alat untuk setiap repository dan peringatan yang muncul.",
+          "result": "Bisa menjalankan git fetch dengan aman",
+          "hours": 3,
+          "source": ""
+        }
+      ]
+    },
+    {
+      "name": "Penerapan",
+      "modules": [
+        {
+          "number": 5,
+          "title": "Menulis hanya di dalam satu folder",
+          "question": "Bagaimana alat memastikan setiap file yang ia tulis tetap berada di folder kerjanya, walaupun nama filenya datang dari file rencana?",
+          "objectives": [
+            "Menjelaskan bagaimana nama seperti ../catatan.txt atau path absolut membuat alat menulis di luar folder kerja",
+            "Membuat pemeriksaan dengan Path.resolve() dan is_relative_to() sebelum file ditulis",
+            "Membuat aturan yang menolak keluaran yang menimpa file sumber, misalnya lembar pratinjau yang namanya sama dengan foto"
+          ],
+          "terms": [
+            "path traversal",
+            "resolve",
+            "root folder",
+            "symlink"
+          ],
+          "exercise": "File rencana meminta tiga keluaran: ../catatan.txt, foto-01.jpg yang juga dipakai sebagai sumber, dan pratinjau.jpg. Tulis keputusan alat untuk ketiganya beserta alasannya.",
+          "result": "Bisa membatasi tulisan ke satu folder",
+          "hours": 2,
+          "source": ""
+        },
+        {
+          "number": 6,
+          "title": "Memindai kata pribadi sebelum push",
+          "question": "Bagaimana memastikan nama orang, tempat, dan instansi dari proyek lain tidak ikut ke repository publik, tanpa menulis daftar kata itu di repository?",
+          "objectives": [
+            "Membuat daftar kata pribadi dari proyek sumber dan menyimpannya di luar repository publik",
+            "Membuat pemindai yang hanya memeriksa added lines dan hanya mencetak nomor kata beserta lokasinya",
+            "Menjelaskan kenapa kata yang sudah ada di HEAD dianggap umum dan tidak dilaporkan"
+          ],
+          "terms": [
+            "pre-push check",
+            "added lines",
+            "false positive",
+            "HEAD"
+          ],
+          "exercise": "Commit Anda menambah 3.119 baris. Pemindai melaporkan kata nomor 7 di nama folder contoh, di empat file. Tulis apa yang Anda ubah, apa yang tidak boleh ditulis di pesan commit, dan perintah yang dijalankan ulang sebelum push.",
+          "result": "Bisa memindai kata pribadi sebelum push",
+          "hours": 2,
+          "source": ""
+        }
+      ]
+    }
+  ],
+  "project": {
+    "title": "Merapikan satu alat sebelum dibagikan",
+    "task": "Ambil satu alat yang memanggil program lain dan membaca file kiriman orang lain. Petakan inputnya, periksa setiap angka sebelum masuk ke perintah, panggil program lewat path absolut, jalankan git dengan config aman, batasi tulisan ke satu folder, lalu pindai kata pribadi sebelum push.",
+    "criteria": [
+      "Setiap input di tabel punya pemeriksaan, atau alasan tertulis kenapa aman",
+      "Setiap perbaikan punya test yang gagal di kode lama",
+      "Program luar dipanggil dengan path absolut dari folder PATH yang absolut",
+      "Alat tidak menulis di luar folder kerja dan tidak menimpa file sumber",
+      "Pemindai berjalan sebelum push dan tidak mencetak kata pribadinya"
+    ],
+    "hours": 5
+  },
+  "money_topic": false,
+  "sources": [],
+  "hours_per_week": 3,
+  "model": ""
+}

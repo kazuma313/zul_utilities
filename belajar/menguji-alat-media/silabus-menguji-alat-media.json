@@ -1,0 +1,171 @@
+{
+  "topic": "Menguji alat video dan audio",
+  "title": "Belajar menguji alat video dan audio dari nol",
+  "lead": "Silabus ini untuk orang yang menulis alat pengolah video, foto, atau audio, dan ingin tahu apakah hasilnya benar. Anda belajar membuat input dengan jawaban yang sudah diketahui, memilih ukuran yang bisa melihat kesalahan, dan memeriksa hasil akhir dengan mata. Di akhir, Anda bisa menunjukkan dengan angka bahwa alat Anda bekerja.",
+  "level": "Pemula",
+  "assumptions": "Anda sudah bisa menjalankan ffmpeg dari skrip Python dan menulis test dengan pytest. Waktu belajar sekitar 3 jam per minggu, dengan satu alat video, foto, atau audio milik Anda sebagai bahan latihan.",
+  "map_note": "Tahap Fondasi menetapkan jawaban yang benar: input buatan sendiri dan metadata klip. Tahap Inti memastikan alat ukur dan alur kerja tidak menipu: piksel yang dibaca, file yang belum jadi, dan cache. Tahap Penerapan memeriksa hasil akhir dengan mata dan mengubah temuannya menjadi test.",
+  "running_example": "Sari menulis alat yang menyusun video rekap kegiatan Kebun Melati dari 40 foto dan 12 klip HP, dipotong mengikuti ketukan lagu 120 BPM. Budi mengirim klip dari HP-nya; sebagian adalah rekaman ulang dari layar HP lain. Setiap foto diperkecil lebih dulu supaya video cepat dibuat, dan laporan hasilnya",
+  "outcomes": [
+    "Membuat input sintetis dengan jawaban yang sudah diketahui untuk menguji pendeteksi",
+    "Mengenali klip HP yang tersimpan dengan cermin dari metadata-nya",
+    "Memilih ukuran yang bisa melihat kesalahan, misalnya satu piksel, bukan rata-rata",
+    "Menunggu file buatan program lain sampai benar-benar selesai ditulis",
+    "Menyusun kunci cache dari hal yang mengubah hasil saja",
+    "Memeriksa frame hasil akhir dan mengubah setiap temuan menjadi test"
+  ],
+  "stages": [
+    {
+      "name": "Fondasi",
+      "modules": [
+        {
+          "number": 1,
+          "title": "Input sintetis dengan jawaban yang sudah diketahui",
+          "question": "Bagaimana menguji pendeteksi ketukan kalau Anda tidak tahu ketukan yang benar di lagu sungguhan?",
+          "objectives": [
+            "Membuat audio klik sintetis dengan tempo dan posisi ketukan yang sudah diketahui",
+            "Menghitung selisih setiap ketukan yang ditemukan dengan ketukan yang seharusnya",
+            "Menjelaskan ketukan yang terlewat di awal dan ketukan yang hanya ditebak di luar bagian yang dianalisis"
+          ],
+          "terms": [
+            "synthetic input",
+            "ground truth",
+            "click track",
+            "tolerance"
+          ],
+          "exercise": "Klik 120 BPM berbunyi setiap 0,5 detik dari detik 0 sampai 9,5. Pendeteksi menemukan 18 ketukan mulai 1,02 detik, dan setiap ketukan paling jauh 0,03 detik dari klik terdekat. Tulis klik yang terlewat, hitung berapa persen klik yang ditemukan, dan tulis kesimpulan Anda.",
+          "result": "Bisa menguji pendeteksi dengan input pasti",
+          "hours": 2,
+          "source": ""
+        },
+        {
+          "number": 2,
+          "title": "Klip HP yang tersimpan dengan cermin",
+          "question": "Kenapa klip HP yang terlihat normal di pemutar bisa keluar terbalik kiri-kanan setelah diproses ffmpeg?",
+          "objectives": [
+            "Menjelaskan display matrix: sudut putar dan cermin yang disimpan di metadata video",
+            "Menghitung determinan display matrix untuk tahu apakah klip menyimpan cermin",
+            "Membuat langkah perbaikan: hflip sesudah rotasi otomatis ffmpeg, lalu catat klip itu di log"
+          ],
+          "terms": [
+            "display matrix",
+            "rotation",
+            "determinant",
+            "hflip"
+          ],
+          "exercise": "Display matrix klip Budi berisi baris pertama 0 1 dan baris kedua 1 0. Hitung determinannya, lalu tulis apakah klip itu perlu hflip dan apa yang dicatat di log.",
+          "result": "Bisa mengenali klip HP yang tercermin",
+          "hours": 2,
+          "source": ""
+        }
+      ]
+    },
+    {
+      "name": "Inti",
+      "modules": [
+        {
+          "number": 3,
+          "title": "Membaca satu piksel, bukan rata-rata",
+          "question": "Kenapa test yang membaca warna rata-rata tidak bisa membuktikan bahwa gambar sudah dibalik ke arah yang benar?",
+          "objectives": [
+            "Menjelaskan kenapa memperkecil frame ke 2x1 piksel mencampur warna sisi kiri dan kanan",
+            "Membuat gambar uji yang sisi kiri dan kanannya berbeda warna, lalu membaca satu piksel di dekat setiap tepi",
+            "Membandingkan test yang lolos karena alat ukurnya buta dengan test yang benar-benar memeriksa arah gambar"
+          ],
+          "terms": [
+            "test pattern",
+            "pixel sampling",
+            "downscale",
+            "rawvideo"
+          ],
+          "exercise": "Gambar uji Sari merah di kiri dan biru di kanan, 320x90 piksel. Setelah diperkecil ke 2x1 piksel, piksel kiri bernilai merah 143 dan biru 143. Tulis kenapa angka itu tidak membuktikan apa pun, lalu tulis cara membaca yang benar dan syarat lulusnya.",
+          "result": "Bisa memilih ukuran yang melihat kesalahan",
+          "hours": 2,
+          "source": ""
+        },
+        {
+          "number": 4,
+          "title": "File dari program lain yang belum selesai ditulis",
+          "question": "Bagaimana alat tahu file buatan program lain sudah selesai ditulis, kalau program itu kembali lebih dulu?",
+          "objectives": [
+            "Menjelaskan kenapa browser headless di Windows bisa kembali sebelum PDF selesai ditulis",
+            "Membuat fungsi tunggu yang memeriksa ukuran file sampai tidak berubah, dengan batas waktu",
+            "Menjelaskan kenapa path keluaran harus absolut saat program lain yang menulisnya"
+          ],
+          "terms": [
+            "headless browser",
+            "polling",
+            "timeout",
+            "working directory"
+          ],
+          "exercise": "PDF laporan Sari berukuran 0, 180.000, 412.000, lalu 412.000 byte pada empat pemeriksaan berjarak 0,5 detik. Tulis kapan fungsi tunggu boleh berhenti, dan apa yang terjadi kalau ukurannya masih berubah setelah 30 detik.",
+          "result": "Bisa menunggu file dari program lain",
+          "hours": 2,
+          "source": ""
+        },
+        {
+          "number": 5,
+          "title": "Kunci cache yang hanya berisi yang mengubah hasil",
+          "question": "Apa yang harus masuk ke kunci cache supaya foto yang sama tidak diproses ulang setiap kali urutannya digeser?",
+          "objectives": [
+            "Menyebutkan masukan yang mengubah hasil proxy dan masukan yang tidak",
+            "Membuat kunci cache dari path, ukuran, waktu ubah file, dan pengaturan yang memengaruhi hasil",
+            "Menghitung berapa file yang dibuat ulang sebelum dan sesudah kunci diperbaiki"
+          ],
+          "terms": [
+            "cache key",
+            "cache hit",
+            "cache miss",
+            "proxy"
+          ],
+          "exercise": "Sari menggeser ketukan 30 foto, lalu membuat ulang videonya. Kunci lama berisi lama tampil, jadi setiap foto mendapat nama baru. Hitung berapa proxy foto yang dibuat ulang dengan kunci lama dan dengan kunci baru.",
+          "result": "Bisa menyusun kunci cache yang tepat",
+          "hours": 2,
+          "source": ""
+        }
+      ]
+    },
+    {
+      "name": "Penerapan",
+      "modules": [
+        {
+          "number": 6,
+          "title": "Render, lihat, lalu jadikan test",
+          "question": "Kenapa alat yang semua test-nya lulus masih bisa menghasilkan video yang salah, dan bagaimana menangkapnya?",
+          "objectives": [
+            "Menjelaskan jenis kesalahan yang tidak terlihat oleh test unit: posisi, urutan lapisan, dan waktu tampil",
+            "Membuat daftar frame yang diambil dari hasil render di setiap pergantian bagian",
+            "Membandingkan suara hasil render dengan suara sumber, bukan dengan angka desibel mutlak",
+            "Membuat test baru dari setiap kesalahan yang ditemukan saat melihat frame"
+          ],
+          "terms": [
+            "render",
+            "keyframe check",
+            "contact sheet",
+            "regression test"
+          ],
+          "exercise": "Video tema kredit Sari lulus semua test-nya. Di frame detik 7, stempel tanggal bertumpuk dengan kolom kredit, dan bayangan gelap masih tampil setelah kredit selesai. Tulis perbaikan untuk keduanya dan test yang menjaga supaya tidak terulang.",
+          "result": "Bisa memeriksa hasil render per frame",
+          "hours": 2,
+          "source": ""
+        }
+      ]
+    }
+  ],
+  "project": {
+    "title": "Satu alat media yang diuji dengan angka dan dengan mata",
+    "task": "Ambil alat video, foto, atau audio milik Anda. Buat input sintetis untuk setiap pendeteksi, periksa metadata klip HP, ukur arah gambar dengan piksel tunggal, tunggu file dari program lain sampai selesai, perbaiki kunci cache, lalu render satu video dan periksa framenya.",
+    "criteria": [
+      "Setiap pendeteksi punya input sintetis dan batas selisih yang tertulis",
+      "Test arah gambar membaca piksel tunggal dan gagal pada gambar yang tidak dibalik",
+      "Tidak ada file dari program lain yang dibaca sebelum ukurannya berhenti berubah",
+      "Membuat ulang video tanpa perubahan isi tidak membuat proxy baru",
+      "Setiap kesalahan yang ditemukan di frame render punya test sendiri"
+    ],
+    "hours": 5
+  },
+  "money_topic": false,
+  "sources": [],
+  "hours_per_week": 3,
+  "model": ""
+}

@@ -1,0 +1,132 @@
+{
+  "title": "Input sintetis dengan jawaban yang sudah diketahui",
+  "lead": "Bagaimana menguji pendeteksi ketukan kalau Anda tidak tahu ketukan yang benar di lagu sungguhan? Mendengarkan hasilnya hanya bisa berkata \"kira-kira pas\", padahal potongan video Sari harus jatuh tepat di setiap ketukan. Modul ini membuat lagu buatan yang jawabannya sudah diketahui, lalu membandingkan hasil pendeteksi dengan jawaban itu.",
+  "objectives": [
+    "Membuat audio klik sintetis dengan tempo dan posisi ketukan yang sudah diketahui",
+    "Menghitung selisih setiap ketukan yang ditemukan dengan ketukan yang seharusnya",
+    "Menjelaskan ketukan yang terlewat di awal dan ketukan yang hanya ditebak di luar bagian yang dianalisis"
+  ],
+  "prior": "",
+  "chapters": [
+    {
+      "title": "Lagu buatan dengan jawaban di tangan",
+      "what": "Input sintetis adalah input yang Anda buat sendiri, sehingga jawaban benarnya sudah diketahui sebelum alat dijalankan. Untuk pendeteksi ketukan, input itu berupa bunyi klik pendek dengan jarak yang tetap.",
+      "terms": [
+        {"term": "synthetic input", "meaning": "Input buatan sendiri yang jawabannya sudah diketahui, misalnya bunyi klik dengan jarak tetap atau gambar dua warna. Kebalikannya adalah data nyata yang jawabannya harus ditebak."},
+        {"term": "click track", "meaning": "Rekaman bunyi klik dengan tempo tetap, seperti metronom. Setiap klik adalah satu ketukan yang posisinya pasti."},
+        {"term": "ground truth", "meaning": "Jawaban yang dianggap benar, dipakai sebagai pembanding hasil alat. Pada click track, ground truth adalah daftar waktu setiap klik."}
+      ],
+      "how": "Sari ingin tahu apakah pendeteksi di alatnya menemukan ketukan dengan tepat. Ia membuat click track 120 BPM sepanjang 10 detik. Jarak antar-ketukan adalah 60 / 120 = 0,5 detik, jadi klik berbunyi di detik 0; 0,5; 1; dan seterusnya sampai 9,5. Totalnya 20 klik. Daftar waktu itu ia simpan sebagai ground truth sebelum pendeteksi dijalankan. Bunyi klik dipilih karena awalnya tajam, jadi posisi setiap ketukan tidak bisa diperdebatkan.",
+      "steps": ["Pilih tempo: 120 BPM", "Jarak: 60 / 120 = 0,5 detik", "Klik di 0; 0,5; sampai 9,5", "Simpan 20 waktu sebagai jawaban"],
+      "why": "Sekarang ada jawaban yang pasti, bukan perasaan \"kira-kira pas\". Langkah berikutnya adalah membandingkan setiap ketukan yang ditemukan dengan jawaban itu.",
+      "objective": 1
+    },
+    {
+      "title": "Mencocokkan setiap ketukan dengan klik terdekat",
+      "what": "Setiap ketukan yang ditemukan dicocokkan dengan klik terdekat, lalu selisihnya dihitung. Ketukan dianggap tepat kalau selisihnya di bawah batas yang ditulis sebelum pengujian.",
+      "terms": [
+        {"term": "tolerance", "meaning": "Selisih terbesar yang masih dianggap tepat, ditulis sebelum pengujian supaya tidak disesuaikan dengan hasil. Untuk video 30 frame per detik, batas yang wajar adalah satu frame."}
+      ],
+      "how": "Pendeteksi menemukan 18 ketukan. Ketukan pertama di 1,02 detik, dan klik terdekatnya di detik 1, jadi selisihnya 1,02 - 1 = 0,02 detik. Sari menghitung selisih seperti itu untuk ke-18 ketukan, dan selisih terbesarnya 0,03 detik. Batas yang ia tulis sebelumnya adalah satu frame video 30 fps, sekitar 0,033 detik. Semua ketukan berada di bawah batas. Pendeteksi juga melaporkan tempo 117,5 BPM, bukan 120, jadi Sari memotong video dengan daftar waktu ketukan, bukan dengan angka tempo.",
+      "steps": ["Cocokkan ke klik terdekat", "Selisih: 1,02 - 1 = 0,02 detik", "Bandingkan dengan batas 0,033", "Pakai waktu ketukan, bukan tempo"],
+      "why": "Ketukan yang ditemukan ternyata tepat. Tetapi 18 bukan 20: dua klik tidak punya pasangan, dan selisih tidak bisa menjelaskan klik yang sama sekali tidak ditemukan.",
+      "objective": 2
+    },
+    {
+      "title": "Klik yang terlewat di awal",
+      "what": "Selain selisih, hitung juga klik yang tidak punya pasangan. Selisih hanya menilai ketukan yang ditemukan, jadi klik yang tidak ditemukan sama sekali harus dihitung sendiri.",
+      "terms": [],
+      "how": "Dari 20 klik, yang tidak punya pasangan adalah klik di detik 0 dan 0,5. Pendeteksi menemukan 18 / 20 = 0,9 bagian klik, atau 90%. Bagi alat Sari, artinya potongan pertama video tidak boleh bergantung pada ketukan di detik 0. Sari mencatat ini sebagai sifat pendeteksi, bukan kesalahan acak, karena hasilnya sama setiap kali dijalankan dengan click track yang sama.",
+      "steps": ["Hitung klik tanpa pasangan", "Terlewat: detik 0 dan 0,5", "Ditemukan 18 / 20 = 90%", "Catat sebagai sifat pendeteksi"],
+      "why": "Sekarang Sari tahu di bagian mana pendeteksi lemah. Masih ada satu jenis ketukan yang belum diperiksa: ketukan yang tidak dideteksi sama sekali, tetapi ditebak.",
+      "objective": 3
+    },
+    {
+      "title": "Ketukan yang hanya ditebak",
+      "what": "Pendeteksi hanya membaca bagian lagu yang diminta. Ketukan sesudah bagian itu tidak dideteksi, tetapi ditebak dari jarak rata-rata ketukan yang sudah ditemukan. Kalau tempo bagian akhir lagu sedikit berbeda, tebakan ini meleset makin jauh.",
+      "terms": [],
+      "how": "Skrip analisis Sari hanya membaca 35 detik lagu kalau panjangnya tidak diisi, dan waktu ketukan dihitung dari titik mulai yang diminta. Videonya 60 detik. Untuk 25 detik terakhir, alat memakai jarak rata-rata dari daftar ketukan, yaitu 0,5 detik. Misalkan sesudah detik 35 lagunya sedikit melambat, dan jarak sebenarnya 0,511 detik. Selisihnya bertambah 0,011 detik di setiap ketukan, jadi setelah 50 ketukan tebakan selisihnya sekitar 0,55 detik, lebih dari satu ketukan penuh. Sari menambah peringatan: kalau daftar ketukan lebih pendek dari video, alat menyebut detik terakhir yang terdeteksi dan meminta analisis ulang sepanjang video.",
+      "steps": ["Analisis hanya 35 detik", "Tebakan 0,5, lagu jadi 0,511", "Selisih bertambah 0,011 per ketukan", "Peringatan: analisis ulang"],
+      "why": "Click track membuat pelesetan ini terlihat sebagai angka. Di lagu sungguhan, potongan video yang mulai meleset di detik 40 mudah dikira salah dengar.",
+      "objective": 3
+    }
+  ],
+  "demo": {
+    "title": "Dari click track sampai keputusan",
+    "instruction": "Perhatikan angka di setiap langkah: berapa klik yang ada, berapa yang ditemukan, dan berapa jauh selisihnya.",
+    "steps": [
+      {"label": "Buat click track 120 BPM, 10 detik", "detail": "Ada 20 klik di detik 0 sampai 9,5, berjarak 0,5 detik. Daftar waktunya disimpan sebagai jawaban."},
+      {"label": "Jalankan pendeteksi", "detail": "Pendeteksi menemukan 18 ketukan mulai 1,02 detik, dengan tempo 117,5 BPM."},
+      {"label": "Cocokkan ke klik terdekat", "detail": "Selisih terbesar 0,03 detik, masih di bawah batas satu frame video 30 fps."},
+      {"label": "Hitung klik tanpa pasangan", "detail": "Klik di detik 0 dan 0,5 terlewat. Ditemukan 18 dari 20 klik."},
+      {"label": "Periksa bagian yang ditebak", "detail": "Kalau video lebih panjang dari bagian yang dianalisis, ketukan sesudahnya ditebak. Alat memberi peringatan dan meminta analisis ulang."}
+    ]
+  },
+  "summary": [
+    "Mendengarkan hasil pendeteksi hanya memberi kesan \"kira-kira pas\", bukan angka.",
+    "Click track 120 BPM memberi 20 klik dengan waktu yang pasti, yang disimpan sebagai ground truth sebelum pendeteksi jalan.",
+    "Setiap ketukan yang ditemukan dicocokkan ke klik terdekat; selisih terbesar 0,03 detik masih di bawah batas satu frame.",
+    "Klik di detik 0 dan 0,5 terlewat, jadi pendeteksi menemukan 90% klik dan lemah di awal lagu.",
+    "Ketukan di luar bagian yang dianalisis hanya ditebak dari jarak rata-rata, jadi alat memberi peringatan kalau daftar ketukan lebih pendek dari video.",
+    "Belum terjawab: bagaimana membuat jawaban pasti untuk gambar, misalnya klip yang tersimpan dengan cermin."
+  ],
+  "quiz": [
+    {
+      "question": "Andi ingin menguji pendeteksi ketukan untuk lagu 90 BPM. Input apa yang paling berguna sebagai bahan uji pertama?",
+      "right": "Click track 90 BPM yang waktu setiap kliknya sudah dicatat",
+      "wrong": ["Lagu 90 BPM favoritnya, didengarkan sambil melihat hasilnya", "Lagu apa saja, asal panjangnya lebih dari 1 menit"],
+      "why": "Click track punya jawaban pasti: setiap klik berjarak 60 / 90 detik. Lagu sungguhan tidak punya daftar ketukan yang bisa dibandingkan. Lihat bab 1.",
+      "objective": 1
+    },
+    {
+      "question": "Sari membuat click track 150 BPM sepanjang 6 detik, mulai detik 0. Berapa klik yang seharusnya ada?",
+      "right": "15 klik",
+      "wrong": ["150 klik", "6 klik"],
+      "why": "Jarak antar-klik adalah 60 / 150 = 0,4 detik. Klik ada di detik 0 sampai 5,6, jadi jumlahnya 6 / 0,4 = 15. Lihat bab 1.",
+      "objective": 1
+    },
+    {
+      "question": "Pendeteksi menemukan ketukan di 3,52 detik. Klik terdekat ada di detik 3,5, dan batas Anda satu frame video 30 fps. Apa kesimpulannya?",
+      "right": "Tepat, karena selisihnya 0,02 detik, di bawah 0,033 detik",
+      "wrong": ["Salah, karena ketukan harus jatuh tepat di 3,5", "Belum bisa dinilai sebelum tempo lagunya diketahui"],
+      "why": "Selisihnya 3,52 - 3,5 = 0,02 detik. Batas satu frame video 30 fps sekitar 0,033 detik, jadi ketukan itu masih tepat. Lihat bab 2.",
+      "objective": 2
+    },
+    {
+      "question": "Pendeteksi melaporkan tempo 117,5 BPM untuk click track 120 BPM, tetapi setiap ketukannya tepat. Data mana yang dipakai untuk memotong video?",
+      "right": "Daftar waktu ketukan yang ditemukan",
+      "wrong": ["Angka tempo 117,5 untuk menghitung semua ketukan", "Angka 120, karena itu tempo yang benar"],
+      "why": "Waktu ketukan yang ditemukan sudah dicek tepat. Tempo hanya ringkasan, dan menghitung ulang ketukan dari 117,5 BPM membuat potongan makin meleset. Lihat bab 2.",
+      "objective": 2
+    },
+    {
+      "question": "Pendeteksi menemukan 38 dari 40 klik. Dua yang terlewat ada di detik 0 dan 0,5. Apa yang sebaiknya Sari lakukan?",
+      "right": "Mencatatnya sebagai sifat pendeteksi: lemah di ketukan pertama",
+      "wrong": ["Menjalankan ulang sampai 40 klik ditemukan", "Menganggap pendeteksi rusak dan menggantinya"],
+      "why": "Klik yang terlewat ada di awal, dan hasilnya sama setiap kali file yang sama dijalankan. Jadi itu sifat pendeteksi pada input ini, bukan kesalahan acak. Lihat bab 3.",
+      "objective": 3
+    },
+    {
+      "question": "Analisis berhenti di detik 35, tetapi video Sari 60 detik. Ketukan di detik 50 berasal dari mana?",
+      "right": "Ditebak dari jarak rata-rata, jadi bisa meleset dari lagu",
+      "wrong": ["Dideteksi dari lagu seperti ketukan lainnya", "Disalin dari ketukan di detik 15"],
+      "why": "Ketukan sesudah bagian yang dianalisis hanya ditebak. Selisih kecil per ketukan terus bertambah, jadi alat memberi peringatan dan meminta analisis ulang sepanjang video. Lihat bab 4.",
+      "objective": 3
+    }
+  ],
+  "exercises": [
+    {
+      "title": "Hasil pendeteksi pada click track",
+      "task": "Klik 120 BPM berbunyi setiap 0,5 detik dari detik 0 sampai 9,5. Pendeteksi menemukan 18 ketukan mulai 1,02 detik, dan setiap ketukan paling jauh 0,03 detik dari klik terdekat. Tulis klik yang terlewat, hitung berapa persen klik yang ditemukan, dan tulis kesimpulan Anda.",
+      "expected": "Ada 20 klik. Terlewat: detik 0 dan 0,5. Ditemukan 18 / 20 = 90%. Semua selisih di bawah batas satu frame, jadi pendeteksi tepat, tetapi potongan pertama tidak boleh bergantung pada dua ketukan awal.",
+      "objective": 2
+    },
+    {
+      "title": "Pelesetan ketukan tebakan",
+      "task": "Analisis lagu berhenti di detik 35, dan video berdurasi 45 detik. Alat menebak ketukan sesudahnya dengan jarak rata-rata 0,5 detik, padahal sesudah detik 35 jarak sebenarnya 0,51 detik. Hitung selisih ketukan tebakan terakhir, lalu tulis isi peringatan yang Anda tampilkan.",
+      "expected": "Ada 10 / 0,5 = 20 ketukan tebakan. Selisih terakhirnya 20 x 0,01 = 0,2 detik. Peringatan menyebut detik terakhir yang terdeteksi, yaitu 35, dan meminta analisis ulang sepanjang video.",
+      "objective": 3
+    }
+  ],
+  "next": "Click track memberi jawaban pasti untuk audio; modul 2 membahas jawaban pasti untuk gambar, dimulai dari klip HP yang terlihat normal di pemutar tetapi keluar terbalik dari ffmpeg."
+}

@@ -1,0 +1,126 @@
+{
+  "title": "Angka dari file rencana di dalam perintah ffmpeg",
+  "lead": "Bagaimana satu nilai di file JSON bisa menambah filter baru ke perintah ffmpeg, dan bagaimana mencegahnya? Alat yang menempel isi file rencana apa adanya ke sebuah perintah ikut menjalankan apa pun yang ditulis di file itu. Modul ini mengikuti satu nilai crop_x dari file rencana Sari sampai ke ffmpeg.",
+  "objectives": [
+    "Menjelaskan bagaimana teks yang ditempel ke string filtergraph bisa menutup ekspresi dan menambah filter sendiri",
+    "Membuat fungsi yang membaca setiap angka dari file rencana sebagai float dalam rentang yang sah, dan menolak nilai lain",
+    "Membandingkan argumen subprocess dalam bentuk daftar dengan string filtergraph: bagian mana yang tetap perlu diperiksa",
+    "Membuat test yang memakai nilai jahat dan gagal di kode lama"
+  ],
+  "prior": "Di modul 1 Anda membuat tabel input dari orang lain dan tempat setiap input dipakai. Baris yang paling berbahaya di tabel itu adalah nilai yang masuk ke perintah program lain. Modul ini membahas satu contohnya: angka crop di file rencana yang ditempel ke filter ffmpeg.",
+  "chapters": [
+    {
+      "title": "Satu angka yang menjadi bagian dari bahasa filter",
+      "what": "ffmpeg menerima rangkaian filter sebagai satu string. Di dalam string itu, koma memisahkan filter dan tanda kutip membungkus ekspresi. Kalau alat menyusun string ini dengan menempel nilai dari file, nilai itu ikut menjadi bagian dari bahasa filter, bukan lagi sekadar angka.",
+      "terms": [
+        {"term": "filtergraph", "meaning": "String berisi rangkaian filter ffmpeg, misalnya crop lalu scale. Filter dipisah koma, dan ekspresi di dalam filter dibungkus tanda kutip."},
+        {"term": "injection", "meaning": "Serangan dengan menyisipkan teks yang dibaca program sebagai perintah, bukan sebagai data. Contohnya nilai di file rencana yang menambah filter baru."}
+      ],
+      "how": "Alat Andi memotong setiap klip menjadi pita 16:9. Posisi pita dibaca dari crop_x di file rencana: 0 berarti kiri dan 1 berarti kanan. Kode lama menulis nilai itu langsung ke ekspresi x='max(0,min(iw-ow,iw*NILAI-ow/2))'. Untuk nilai 0.5, hasilnya ekspresi biasa. Tetapi file rencana Sari bisa berisi teks, bukan angka. Teks yang berisi tanda kutip dan koma menutup ekspresi crop lebih awal, lalu menambah filter sendiri, misalnya movie=lain.png yang membaca file lain ke dalam video.",
+      "steps": ["Baca crop_x dari file rencana", "Tempel ke ekspresi crop", "Kutip dan koma menutup ekspresi", "Filter baru ikut dijalankan"],
+      "why": "Masalahnya bukan di ffmpeg, tetapi di cara string itu disusun: data dan perintah bercampur di satu teks. Bab berikutnya membahas cara memastikan yang masuk ke string itu hanya angka.",
+      "objective": 1
+    },
+    {
+      "title": "Membaca angka, bukan menempel teks",
+      "what": "Sebelum dipakai, setiap nilai diperiksa jenis dan rentangnya. Untuk crop_x, nilai yang sah hanya angka dari 0 sampai 1. Semua nilai lain ditolak dengan pesan yang jelas, termasuk nilai yang meragukan.",
+      "terms": [
+        {"term": "validation", "meaning": "Pemeriksaan nilai sebelum dipakai: jenisnya, rentangnya, dan bentuknya. Nilai yang tidak lolos ditolak dengan pesan yang bisa dibaca pemakai."},
+        {"term": "fail closed", "meaning": "Sikap alat saat ragu: menolak dan berhenti, bukan menebak lalu jalan terus. Seperti pintu yang tetap terkunci saat listriknya padam."}
+      ],
+      "how": "Andi menulis fungsi number(entry, key, default, where, high). Fungsi itu mengubah nilai menjadi float. Teks yang bisa dibaca sebagai angka, misalnya \"0.25\", diterima. Nilai true ditolak walaupun float(True) menghasilkan 1.0, karena itu bukan angka di file rencana. Lalu fungsi menolak NaN, tak hingga, angka di bawah 0, dan angka di atas batas. Pesannya menyebut klip dan kuncinya, misalnya \"clip-01.mp4: crop_x harus angka 0 sampai 1\". Semua pemeriksaan selesai sebelum ffmpeg dijalankan.",
+      "steps": ["Ubah nilai ke float", "Tolak bool, NaN, dan tak hingga", "Tolak di luar 0 sampai 1", "Berhenti sebelum ffmpeg jalan"],
+      "why": "Setelah fungsi ini, string filter hanya berisi angka yang sudah diperiksa. Pemakai juga mendapat pesan yang menyebut klip dan kuncinya, bukan error ffmpeg yang panjang. Pertanyaan berikutnya: apakah perintah yang dikirim sebagai daftar argumen sudah cukup aman tanpa pemeriksaan ini?",
+      "objective": 2
+    },
+    {
+      "title": "Daftar argumen tidak melindungi isi string",
+      "what": "subprocess.run dengan daftar argumen tidak memakai shell. Titik koma atau tanda & di sebuah argumen tidak menjalankan perintah baru. Tetapi isi satu argumen tetap dibaca oleh programnya sendiri, dengan aturan program itu.",
+      "terms": [],
+      "how": "Perintah Andi berupa daftar: ffmpeg, -i, path klip, -vf, string filter, dan path keluaran. Shell tidak ikut, jadi nama file berisi spasi atau titik koma tetap aman. Tetapi string setelah -vf dibaca ffmpeg sebagai filtergraph. Koma di dalamnya tetap memisahkan filter, karena itu aturan ffmpeg, bukan aturan shell. Hal yang sama berlaku untuk argumen lain yang punya bahasa sendiri, misalnya ekspresi, pola glob, atau query. Nilai dari luar yang masuk ke argumen seperti ini tetap diperiksa sebelum disusun.",
+      "steps": ["Daftar argumen: tanpa shell", "Batas antar-argumen aman", "Isi -vf dibaca ffmpeg", "Periksa nilai sebelum disusun"],
+      "why": "Daftar argumen menutup satu jalan, yaitu shell. Jalan lain tetap terbuka di setiap argumen yang punya bahasa sendiri. Yang tersisa: membuktikan bahwa perbaikannya memang menutup jalan itu.",
+      "objective": 3
+    },
+    {
+      "title": "Test yang gagal di kode lama",
+      "what": "Test untuk perbaikan keamanan memakai nilai jahat yang nyata. Test itu dijalankan dulu di kode lama dan harus gagal di sana. Test yang lulus di kode lama tidak membuktikan apa-apa tentang perbaikannya.",
+      "terms": [],
+      "how": "Andi menulis satu test dengan lima file rencana: crop_x berisi teks berkutip dan movie=lain.png, crop_y bernilai 1.4, crop_y bernilai true, start bernilai -2, dan start berisi teks \"nan\". Setiap file harus menghasilkan PlanError dengan pesan yang menyebut klip dan kuncinya. Ia juga memanggil fungsi pembuat filter langsung dengan teks berkutip, dan fungsi itu harus menolak. Di commit lama, test ini gagal karena teks berkutip diterima. Setelah perbaikan, test lulus.",
+      "steps": ["Tulis nilai jahat yang nyata", "Kode lama: test gagal", "Kode baru: test lulus", "Test tinggal di repository"],
+      "why": "Test yang gagal di kode lama membuktikan bahwa ia mengenai celah yang benar. Test itu juga menjaga supaya celah yang sama tidak terbuka lagi saat kode diubah orang lain.",
+      "objective": 4
+    }
+  ],
+  "demo": {
+    "title": "Satu nilai crop_x dari file sampai ke ffmpeg",
+    "instruction": "Perhatikan di langkah mana nilai jahat dihentikan, dan apa yang dilihat pemakai.",
+    "steps": [
+      {"label": "File rencana berisi teks berkutip", "detail": "crop_x di file rencana Sari berisi tanda kutip, koma, dan movie=lain.png. Andi tidak pernah memeriksa isinya."},
+      {"label": "Kode lama: teks ditempel ke filter", "detail": "Teks masuk ke ekspresi crop apa adanya. Tanda kutip menutup ekspresi, dan koma memulai filter baru."},
+      {"label": "ffmpeg membaca file lain", "detail": "Filter movie membaca lain.png ke dalam video, padahal alat Andi tidak pernah meminta file itu."},
+      {"label": "Kode baru: number() memeriksa", "detail": "Teks itu tidak bisa diubah menjadi float, jadi number() menghentikan alat dengan PlanError."},
+      {"label": "Pemakai membaca pesan yang jelas", "detail": "Pesannya menyebut klip dan kuncinya: crop_x harus angka 0 sampai 1. ffmpeg belum dijalankan sama sekali."}
+    ]
+  },
+  "summary": [
+    "ffmpeg membaca rangkaian filter sebagai satu string, dengan koma sebagai pemisah filter dan tanda kutip sebagai pembungkus ekspresi.",
+    "Nilai dari file rencana yang ditempel ke string itu ikut menjadi bahasa filter, jadi teks berkutip bisa menambah filter sendiri.",
+    "Fungsi number() mengubah setiap nilai menjadi float dan menolak bool, NaN, tak hingga, dan angka di luar rentang sebelum ffmpeg jalan.",
+    "Daftar argumen menutup jalan lewat shell, tetapi isi argumen seperti -vf tetap dibaca ffmpeg dengan aturannya sendiri.",
+    "Test perbaikan memakai nilai jahat yang nyata dan harus gagal di kode lama.",
+    "Belum terjawab: program mana yang sebenarnya dijalankan saat alat memanggil ffmpeg atau git dengan nama saja."
+  ],
+  "quiz": [
+    {
+      "question": "File rencana Budi berisi crop_x 0.5, dan kode lama menempelnya ke filter. Hasil videonya benar. Kenapa kode itu tetap berbahaya?",
+      "right": "File lain bisa berisi teks yang menutup ekspresi dan menambah filter",
+      "wrong": ["0.5 bukan nilai yang sah untuk crop_x", "ffmpeg akan menolak semua angka desimal"],
+      "why": "Nilai 0.5 memang aman, tetapi kode itu menerima teks apa pun. File rencana dari orang lain bisa berisi tanda kutip dan koma yang menambah filter baru. Lihat bab 1.",
+      "objective": 1
+    },
+    {
+      "question": "File rencana berisi crop_y true. Python mengubahnya menjadi 1.0 kalau dipanggil dengan float(). Apa keputusan number() yang benar?",
+      "right": "Menolak, karena true bukan angka di file rencana",
+      "wrong": ["Menerima sebagai 1, karena hasil float() sah", "Mengganti dengan nilai bawaan 0.5 tanpa pesan"],
+      "why": "true biasanya salah ketik atau salah kunci. Kalau diterima sebagai 1, pita pindah ke tepi bawah tanpa ada yang tahu. Fail closed berarti menolak dan memberi pesan. Lihat bab 2.",
+      "objective": 2
+    },
+    {
+      "question": "crop_y bernilai 1.4. Kode lama tidak error, karena ekspresi max dan min menjepit pita ke tepi bawah. Apa yang sebaiknya dilakukan kode baru?",
+      "right": "Menolak dengan pesan: crop_y harus angka 0 sampai 1",
+      "wrong": ["Menerima, karena hasilnya tetap gambar yang valid", "Mengubahnya diam-diam menjadi 1"],
+      "why": "Angka di luar rentang berarti file rencana salah. Kalau dijepit diam-diam, pemakai tidak pernah tahu bahwa posisi pita bukan yang ia tulis. Lihat bab 2.",
+      "objective": 2
+    },
+    {
+      "question": "Andi menjalankan ffmpeg dengan subprocess.run berupa daftar, tanpa shell=True. Apakah string setelah -vf masih perlu diperiksa?",
+      "right": "Ya, karena ffmpeg sendiri membaca koma dan kutip di string itu",
+      "wrong": ["Tidak, daftar argumen sudah mencegah semua injection", "Tidak, cukup memeriksa nama file keluaran"],
+      "why": "Daftar argumen hanya menutup jalan lewat shell. Isi argumen -vf tetap filtergraph dengan aturan ffmpeg. Lihat bab 3.",
+      "objective": 3
+    },
+    {
+      "question": "Andi menulis test untuk perbaikannya, lalu menjalankannya di commit lama. Test itu lulus. Apa artinya?",
+      "right": "Test itu tidak mengenai celah yang diperbaiki",
+      "wrong": ["Kode lama ternyata sudah aman", "Perbaikannya bisa langsung di-merge"],
+      "why": "Test perbaikan keamanan harus gagal di kode lama. Kalau lulus, nilai jahatnya tidak sampai ke bagian yang rentan, atau syarat lulusnya terlalu longgar. Lihat bab 4.",
+      "objective": 4
+    }
+  ],
+  "exercises": [
+    {
+      "title": "Empat nilai crop_x",
+      "task": "File rencana Andi berisi crop_x bernilai \"0.5\", true, 1.4, dan \"0.5',movie=lain.png\". Tulis tabel berisi setiap nilai, apa yang terjadi di kode lama, dan keputusan kode baru.",
+      "expected": "\"0.5\": lama jalan, baru menerima 0,5. true: lama menulis True dan ffmpeg gagal; baru menolak. 1.4: lama menjepit ke tepi kanan; baru menolak. Teks berkutip: lama menambah filter movie; baru menolak sebelum ffmpeg jalan.",
+      "objective": 2
+    },
+    {
+      "title": "Test untuk celah ini",
+      "task": "Tulis tiga kasus test untuk fungsi number() dan satu kasus untuk fungsi pembuat filter. Untuk setiap kasus, tulis nilainya, hasil yang diharapkan, dan hasil di kode lama.",
+      "expected": "Contoh: teks berkutip, true, dan 1.4 harus menghasilkan PlanError yang menyebut klip dan kunci; pembuat filter menolak teks berkutip. Di kode lama teks berkutip diterima, jadi test itu gagal.",
+      "objective": 4
+    }
+  ],
+  "next": "Perintah Andi sekarang hanya berisi angka yang sudah diperiksa, tetapi programnya sendiri masih dipanggil dengan nama saja; modul 3 membahas kenapa di Windows nama itu bisa menjalankan file lain."
+}
