@@ -27,6 +27,8 @@ Dua cara pakai:
    crop_y/crop_x = posisi PUSAT pita 16:9 sebagai fraksi tinggi/lebar sumber (0 = atas/kiri,
    1 = bawah/kanan). Pada video vertikal, pita 16:9 hanya ±32% tinggi frame, jadi crop_y
    menentukan bagian mana yang terlihat (wajah? horizon?). Path relatif terhadap file plan.
+   music harus file audio atau video (misalnya .mp3, .m4a, .wav, atau .mp4), karena file ini
+   disalin apa adanya ke public/music/ proyek.
 
    --preview crops.jpg membuat satu lembar berisi frame pertama setiap momen setelah crop,
    tanpa encoding. Periksa lembar ini dan perbaiki crop_y sebelum menjalankan tanpa --preview.
@@ -57,6 +59,7 @@ from pathlib import Path
 
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+AUDIO_EXT = {".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus"}
 # Target normalisasi grade unified diambil dari median footage
 # siang di luar ruangan. Koreksinya sengaja hanya sebagian,
 # supaya golden hour tetap hangat dan malam tetap gelap.
@@ -261,6 +264,7 @@ def write_manifest(project: Path, clips: list[str], music_rel: str | None, music
 def copy_music(project: Path, music: str | None) -> str | None:
     if not music:
         return None
+    check_music(music, "music")
     mdir = project / "public" / "music"
     mdir.mkdir(parents=True, exist_ok=True)
     m = Path(music)
@@ -285,6 +289,12 @@ def number(entry: dict, key: str, default: float, where: str, high: float | None
     return result
 
 
+def check_music(music: object, where: str) -> None:
+    """Tolak musik yang bukan file audio atau video, supaya plan tidak bisa menyalin file lain ke proyek."""
+    if music and Path(str(music)).suffix.lower() not in AUDIO_EXT | VIDEO_EXT:
+        raise PlanError(f"{where} harus file audio atau video, bukan {music!r}")
+
+
 def load_plan(plan_path: Path) -> dict:
     try:
         plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
@@ -299,6 +309,7 @@ def load_plan(plan_path: Path) -> dict:
     if grade not in GRADES:
         raise PlanError(f"grade tidak dikenal: {grade} (pilihan: {', '.join(GRADES)})")
     number(plan, "music_start", 0.0, "plan")
+    check_music(plan.get("music"), "plan: music")
     return plan
 
 
@@ -470,6 +481,10 @@ def main() -> None:
     else:
         if not (args.project and args.hero and args.outro and args.clips):
             ap.error("mode cepat butuh --project, --hero, --outro, --clips (atau pakai --plan)")
+        try:
+            check_music(args.music, "--music")
+        except PlanError as error:
+            ap.error(str(error))
         run_simple(args)
 
 

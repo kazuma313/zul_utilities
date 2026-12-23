@@ -82,6 +82,12 @@ Nilai 1.4 menarik. Di versi lama nilai itu tidak membuat error, karena `max` dan
 
 `pratinjau_rencana` dan `siapkan_footage`, beserta dua tool LangChain di atasnya, sekarang hanya menulis di dalam `CLIP_ROOT` (bawaannya folder kerja). Aturannya sama dengan utility `dokumen_induk`. Lembar pratinjau juga harus berakhiran `.jpg` dan tidak boleh menimpa file footage di rencana. Sebelumnya, lembar pratinjau yang namanya sama dengan foto sumber menimpa foto itu.
 
+### Dua jalur yang terlewat
+
+Review keamanan sesudah push menemukan dua jalur yang belum saya tutup. Pertama, `salin_template` juga menulis folder, tetapi belum memeriksa `CLIP_ROOT`. Kedua, `music` di `plan.json` boleh menunjuk file apa saja, dan `copy_music` menyalinnya apa adanya ke `public/music/` proyek. Isian seperti `"music": "../.env"` akan ikut tersalin. Sekarang `salin_template` memakai pemeriksaan folder yang sama, dan `music` harus file audio atau video. Pemeriksaannya ada di `copy_music` sendiri, jadi skill `photo_dump` yang memanggil fungsi itu ikut terlindungi.
+
+Saya hanya memeriksa angka yang masuk ke filter, padahal path yang masuk ke operasi file juga berasal dari rencana yang sama. Sekarang saya mendaftar semua tempat nilai dari file rencana dipakai, baik di perintah maupun di operasi file, sebelum menganggap perbaikannya selesai.
+
 ### Yang bisa dipakai lagi
 
 - Daftar argumen menutup shell, bukan bahasa program yang menerima argumen itu. Filtergraph ffmpeg, ekspresi, pola glob, dan query punya aturan sendiri.

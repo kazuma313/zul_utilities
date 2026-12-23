@@ -118,6 +118,31 @@ def test_plan_numbers_are_checked_before_they_reach_ffmpeg(tmp_path):
         pf.load_plan(plan)
 
 
+def test_music_must_be_an_audio_or_video_file(tmp_path, monkeypatch, capsys):
+    # copy_music copies the file as it is, so a plan must not be able to name any other file.
+    base = {"hero": {"src": "a.mov"}, "outro": {"src": "a.mov"}, "clips": [{}]}
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({**base, "music": "../.env"}), encoding="utf-8")
+    with pytest.raises(pf.PlanError, match=re.escape("plan: music harus file audio atau video, bukan '../.env'")):
+        pf.load_plan(plan)
+    notes = tmp_path / "catatan.txt"
+    notes.write_text("rahasia", encoding="utf-8")
+    with pytest.raises(pf.PlanError, match="music harus file audio atau video"):
+        pf.copy_music(tmp_path / "proyek", str(notes))
+    assert not (tmp_path / "proyek").exists()
+    song = tmp_path / "Lagu.MP3"
+    song.write_bytes(b"")
+    assert pf.copy_music(tmp_path / "proyek", str(song)) == "music/Lagu.MP3"
+    plan.write_text(json.dumps({**base, "music": "lagu.m4a"}), encoding="utf-8")
+    assert pf.load_plan(plan)["music"] == "lagu.m4a"
+    quick = ["--project", str(tmp_path / "cepat"), "--hero", "a.mov", "--outro", "a.mov", "--clips", "a.mov"]
+    monkeypatch.setattr(sys, "argv", ["prepare_footage.py", *quick, "--music", str(notes)])
+    with pytest.raises(SystemExit):
+        pf.main()
+    assert "--music harus file audio atau video" in capsys.readouterr().err
+    assert not (tmp_path / "cepat").exists()
+
+
 def filter_numbers(vf: str) -> dict[str, float]:
     return {key: float(value) for key, value in re.findall(r"(rr|gg|bb|gamma)=([\d.]+)", vf)}
 
@@ -167,7 +192,8 @@ def test_template_has_no_dependencies_or_media(tmp_path):
     assert "--concurrency=6" in package["scripts"]["render"]
 
 
-def test_salin_template_refuses_a_folder_with_files(tmp_path):
+def test_salin_template_refuses_a_folder_with_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIP_ROOT", str(tmp_path))
     target = tmp_path / "recap"
     assert skill.salin_template(str(target)).startswith("OK")
     assert (target / "src" / "clip" / "config.ts").is_file()
@@ -183,6 +209,7 @@ def test_wrappers_write_only_inside_clip_root(tmp_path, monkeypatch):
     assert skill.pratinjau_rencana(plan, str(sheet)).startswith(f"GAGAL {sheet} berada di luar")
     assert skill.pratinjau_rencana(plan, str(inside / "crops.py")).endswith("harus berakhiran .jpg.")
     assert skill.siapkan_footage(plan, str(outside)).startswith(f"GAGAL {outside} berada di luar")
+    assert skill.salin_template(str(outside)).startswith(f"GAGAL {outside} berada di luar")
     assert not outside.exists()
 
 

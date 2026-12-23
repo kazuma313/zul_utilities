@@ -102,6 +102,7 @@ Assistant akan menjalankan langkah-langkah di bagian berikutnya dan menunjukkan 
     - `resets` membersihkan tumpukan kartu tema `story` di ketukan itu.
     - `shrink_at` mengecilkan kartu terakhir dan menurunkannya, supaya judul punya tempat.
     - `music_start` harus sama dengan `--start` di langkah 1.
+    - `music` harus file audio atau video, karena file itu disalin apa adanya ke `public/music`.
 
     Daftar lengkap kunci, termasuk `focus`, `speed`, `center`, dan `credits`, ada di `SKILL.md` di folder skill.
 

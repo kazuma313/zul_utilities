@@ -599,6 +599,7 @@ def load_dump(path: Path) -> dict:
         raise PlanError(
             f"grade tidak dikenal: {grade!r} (pilihan: {', '.join(pf.GRADES)})"
         )
+    pf.check_music(raw.get("music"), "dump: music")
     plan = {
         "theme": theme,
         "grade": grade,

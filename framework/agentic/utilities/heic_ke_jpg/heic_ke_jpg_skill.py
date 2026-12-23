@@ -11,11 +11,16 @@ Fungsi ini mengembalikan teks pendek yang bisa dibaca model, diakhiri baris
 ringkasan "Selesai: ...", dan tidak pernah melempar exception. File HEIC asli
 tidak pernah diubah atau dihapus, dan JPG yang sudah ada dilewati kecuali
 `timpa=True`.
+
+Tool `konversi_heic_tool` hanya menulis JPG di dalam `HEIC_ROOT` (bawaannya
+folder kerja), jadi path dari model tidak bisa menulis di luar folder itu.
+Fungsi `konversi_heic` tidak dibatasi karena dipanggil dari kode sendiri.
 """
 
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from pathlib import Path
 
@@ -86,6 +91,14 @@ def konversi_heic(
     return "\n".join([*lines, _converter.summary(counts)])
 
 
+def _outside_root(path: str) -> str:
+    """Teks GAGAL bila path berada di luar HEIC_ROOT, atau teks kosong bila aman ditulis."""
+    root = Path(os.environ.get("HEIC_ROOT", ".")).resolve()
+    if Path(path).resolve().is_relative_to(root):
+        return ""
+    return f"GAGAL {path} berada di luar {root}. Pakai path di dalam folder itu, atau atur HEIC_ROOT."
+
+
 def _make_tool():
     try:
         from langchain_core.tools import tool
@@ -99,7 +112,9 @@ def _make_tool():
         Pakai saat pengguna ingin membuka, mengunggah, atau mengedit foto HEIC di aplikasi yang tidak
         mendukungnya. File asli tidak diubah. Laporkan baris "Selesai: ..." dan nama file yang gagal.
         """
-        return konversi_heic(path, folder_keluar, rekursif, kualitas)
+        # Tanpa folder_keluar, JPG ditulis di samping file asli, jadi path itulah yang diperiksa.
+        problem = _outside_root(folder_keluar or path)
+        return problem or konversi_heic(path, folder_keluar, rekursif, kualitas)
 
     return konversi_heic_tool
 

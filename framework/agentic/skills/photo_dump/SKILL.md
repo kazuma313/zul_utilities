@@ -110,7 +110,7 @@ Path di `dump.json` relatif terhadap file itu. Contoh lengkap ada di docstring
 | `grade` | `none`, `cinematic`, atau `unified` (dari skill clip) | `none` |
 | `end` | ketukan saat video selesai | wajib |
 | `beats` atau `bpm` | path `beats.json`, atau tempo tetap sampai 400 | salah satu wajib |
-| `music`, `music_start` | file lagu dan detik lagu yang menjadi frame 0; samakan dengan `--start` di `analyze_audio.py` | tanpa lagu, 0 |
+| `music`, `music_start` | file lagu (audio atau video, karena disalin apa adanya ke `public/music`) dan detik lagu yang menjadi frame 0; samakan dengan `--start` di `analyze_audio.py` | tanpa lagu, 0 |
 | `people` | path `people.json` hasil `detect_people.py` | tanpa data orang |
 | `resets` | ketukan saat meja story dibersihkan | `[]` |
 | `date_stamp` | tanggal ala kamera film di kartu (story dan credits) | `false` |

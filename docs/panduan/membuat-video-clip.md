@@ -124,6 +124,7 @@ Kecepatan gulir dihitung dari jumlah baris. Bila kecepatannya keluar dari 0,22 s
 | Tulisan di video terbaca terbalik | Video hasil rekaman ulang menyimpan metadata putar + cermin. Pemutar biasa hanya membaca sudut putarnya, sedangkan ffmpeg ikut menjalankan cerminnya. | `prepare_footage.py` membaliknya lagi otomatis dan memberi tanda `(cermin dibalik)` di log. Periksa ulang tulisannya di lembar pratinjau. |
 | ffmpeg menolak path di filter | Path Windows `C:...` di dalam argumen filter dibaca sebagai pemisah | Pakai path relatif untuk file di dalam filter. |
 | `prepare_footage.py` berhenti dengan pesan seperti "crop_y harus angka 0 sampai 1" | Nilai di `plan.json` bukan angka, atau di luar rentangnya. Skrip menolaknya sebelum menyusun filter ffmpeg. | Tulis `crop_x` dan `crop_y` sebagai angka 0 sampai 1, serta `start` dan `music_start` sebagai angka 0 atau lebih. |
+| `prepare_footage.py` berhenti dengan "music harus file audio atau video" | `music` menunjuk file lain, misalnya `.txt`. Lagu disalin apa adanya ke `public/music/`, jadi skrip hanya menerima file audio atau video. | Isi `music` dengan file lagu, misalnya `.mp3`, `.m4a`, `.wav`, atau `.mp4`. |
 
 ## Menjalankan test
 

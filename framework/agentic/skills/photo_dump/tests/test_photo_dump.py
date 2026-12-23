@@ -277,6 +277,7 @@ def test_a_complete_dump_reads_without_ffmpeg(tmp_path):
     "fields, message",
     [
         ({"theme": "polaroid"}, "theme tidak dikenal"),
+        ({"music": "catatan.txt"}, "dump: music harus file audio atau video"),
         ({"slots": []}, "butuh slots"),
         (
             {

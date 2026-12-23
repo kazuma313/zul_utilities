@@ -61,7 +61,7 @@ from utilities.heic_ke_jpg.heic_ke_jpg_skill import konversi_heic
 print(konversi_heic("D:/Foto iPhone", folder_keluar="D:/Foto iPhone JPG", rekursif=True))
 ```
 
-Fungsi ini mengembalikan teks berisi baris `[ok]`, `[ada]`, dan `[gagal]`, diakhiri baris `Selesai: ...`, dan tidak pernah melempar exception. Untuk agent LangChain, pakai `konversi_heic_tool` dari modul yang sama. Nilainya `None` jika `langchain-core` belum ter-install.
+Fungsi ini mengembalikan teks berisi baris `[ok]`, `[ada]`, dan `[gagal]`, diakhiri baris `Selesai: ...`, dan tidak pernah melempar exception. Untuk agent LangChain, pakai `konversi_heic_tool` dari modul yang sama. Nilainya `None` jika `langchain-core` belum ter-install. Tool ini hanya menulis JPG di dalam folder `HEIC_ROOT` (bawaannya folder kerja), jadi path dari model tidak bisa menulis di luar folder itu. Atur `HEIC_ROOT` bila JPG-nya perlu ditulis di folder lain. Fungsi `konversi_heic` tidak dibatasi, karena dipanggil dari kode milikmu sendiri.
 
 ## Batas yang perlu kamu tahu
 

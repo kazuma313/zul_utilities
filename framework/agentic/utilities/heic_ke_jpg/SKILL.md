@@ -23,7 +23,7 @@ uv run framework/agentic/utilities/heic_ke_jpg/scripts/heic_ke_jpg.py <file-atau
 
 File HEIC asli tidak pernah diubah atau dihapus. JPG ditulis ke file `.part` lalu di-rename, sehingga konversi yang terputus tidak meninggalkan JPG setengah jadi.
 
-Dari Python atau agent LangChain, pakai `konversi_heic` atau `konversi_heic_tool` di `heic_ke_jpg_skill.py`. Fungsinya mengembalikan teks yang diakhiri baris ringkasan.
+Dari Python atau agent LangChain, pakai `konversi_heic` atau `konversi_heic_tool` di `heic_ke_jpg_skill.py`. Fungsinya mengembalikan teks yang diakhiri baris ringkasan. Tool `konversi_heic_tool` hanya menulis JPG di dalam `HEIC_ROOT` (bawaannya folder kerja): `folder_keluar`, atau folder foto bila `folder_keluar` kosong, harus berada di dalam folder itu. Fotonya sendiri boleh dibaca dari folder lain.
 
 ## Mengapa pengaturannya seperti ini
 

@@ -29,7 +29,8 @@ Lembar pratinjau harus berakhiran `.jpg`, dan lembar itu serta folder proyek har
 dalam `CLIP_ROOT` (bawaannya folder kerja), jadi path dari model tidak bisa menulis di luar
 folder itu. Lembar pratinjau juga tidak pernah menimpa footage yang dipakai plan. `crop_x` dan
 `crop_y` di `plan.json` harus angka 0 sampai 1, sedangkan `start` dan `music_start` angka 0 atau
-lebih. Nilai lain ditolak sebelum masuk ke filter ffmpeg.
+lebih. Nilai lain ditolak sebelum masuk ke filter ffmpeg. `music` harus file audio atau video,
+karena file itu disalin apa adanya ke `public/music/` proyek.
 
 ## Struktur waktu (30 fps, versi referensi 29,5 dtk)
 

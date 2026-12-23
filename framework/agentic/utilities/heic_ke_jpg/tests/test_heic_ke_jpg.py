@@ -138,3 +138,19 @@ def test_wrapper_shortens_long_output(photos, tmp_path, monkeypatch):
     lines = text.splitlines()
     assert lines[2] == "... 3 baris lain tidak ditampilkan"
     assert lines[-1].startswith("Selesai: 5 JPG dibuat")
+
+
+def test_tool_writes_only_inside_heic_root(photos, tmp_path, monkeypatch):
+    if skill.konversi_heic_tool is None:
+        pytest.skip("langchain-core is not installed")
+    root, outside = tmp_path / "kerja", tmp_path / "lain"
+    root.mkdir()
+    monkeypatch.setenv("HEIC_ROOT", str(root))
+    tool = skill.konversi_heic_tool
+    answer = tool.invoke({"path": str(photos), "folder_keluar": str(outside)})
+    assert answer.startswith(f"GAGAL {outside} berada di luar")
+    # Without folder_keluar the JPGs would land beside the originals, outside the root.
+    assert tool.invoke({"path": str(photos)}).startswith(f"GAGAL {photos} berada di luar")
+    assert not outside.exists() and not list(photos.rglob("*.jpg"))
+    text = tool.invoke({"path": str(photos), "folder_keluar": str(root / "jpg"), "rekursif": True})
+    assert text.splitlines()[-1].startswith("Selesai: 5 JPG dibuat")

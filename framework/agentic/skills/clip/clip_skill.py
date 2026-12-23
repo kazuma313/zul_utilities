@@ -68,6 +68,9 @@ def _ffmpeg_missing() -> str:
 
 def salin_template(folder_tujuan: str) -> str:
     """Salin template Remotion ke folder baru. Folder yang sudah berisi tidak ditimpa."""
+    problem = _outside_root(folder_tujuan)
+    if problem:
+        return problem
     target = Path(folder_tujuan)
     if target.exists() and any(target.iterdir()):
         return f"GAGAL {target} sudah berisi file. Pilih folder baru supaya tidak ada yang tertimpa."
