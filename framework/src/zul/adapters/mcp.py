@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import inspect
 from collections.abc import Callable
 from typing import Any
 
@@ -88,17 +89,20 @@ def add_tool(
     fn: Callable[..., Any],
     read_only: bool = True,
     failures: tuple[type[Exception], ...] = (),
+    name: str | None = None,
 ) -> None:
     """Daftarkan fungsi sebagai tool; nama, deskripsi, dan argumennya dari fungsinya.
 
-    Exception yang termasuk `failures` dijawab sebagai galat tool (`isError`)
-    dengan pesannya. Exception lain tetap dianggap crash oleh SDK, dan pesannya
-    tidak dikirim ke client.
+    `name` mengganti nama fungsi sebagai nama tool, misalnya untuk fungsi
+    yang namanya diawali garis bawah. Exception yang termasuk `failures`
+    dijawab sebagai galat tool (`isError`) dengan pesannya. Exception
+    lain tetap dianggap crash oleh SDK, dan pesannya tidak dikirim
+    ke client.
     """
     annotations = ToolAnnotations(readOnlyHint=read_only)
     server.add_tool(
         _failing_as(fn, failures, ToolError),
-        name=fn.__name__,
+        name=name or fn.__name__,
         description=_summary(fn),
         annotations=annotations,
     )
@@ -145,10 +149,22 @@ def _failing_as(
     """`fn` yang melempar `error` dengan pesan yang sama untuk exception `failures`.
 
     Signature dan docstring `fn` dipertahankan lewat functools.wraps, jadi
-    skema argumen yang dibuat SDK tidak berubah.
+    skema argumen yang dibuat SDK tidak berubah. Fungsi async tetap async,
+    supaya SDK menunggu hasilnya.
     """
     if not failures:
         return fn
+
+    if inspect.iscoroutinefunction(fn):
+
+        @functools.wraps(fn)
+        async def call_async(*args: Any, **kwargs: Any) -> Any:
+            try:
+                return await fn(*args, **kwargs)
+            except failures as failure:
+                raise error(str(failure)) from failure
+
+        return call_async
 
     @functools.wraps(fn)
     def call(*args: Any, **kwargs: Any) -> Any:

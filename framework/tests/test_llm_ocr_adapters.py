@@ -4,6 +4,7 @@ Tidak ada test di sini yang menghubungi server, butuh API key, atau
 mengunduh model. Objek library sungguhan hanya dibuat, tidak dipanggil.
 """
 
+import asyncio
 import logging
 import os
 from types import SimpleNamespace
@@ -132,6 +133,91 @@ def test_create_chat_model_leaves_unset_options_to_langchain(openai_adapter):
 
     assert model.max_tokens is None
     assert model.request_timeout is None
+
+
+def test_create_chat_model_without_temperature_sends_none(openai_adapter):
+    model = openai_adapter.create_chat_model(
+        base_url="http://127.0.0.1:9/v1",
+        api_key="test-key",
+        model="m",
+        temperature=None,
+    )
+
+    assert model.temperature is None
+
+
+class ChunkModel:
+    """Model palsu yang mengalirkan potongan jawaban seperti ChatOpenAI.astream."""
+
+    def __init__(self, chunks):
+        self.chunks = chunks
+        self.tools = None
+        self.messages = None
+
+    def bind_tools(self, tools):
+        self.tools = tools
+        return self
+
+    async def astream(self, messages):
+        self.messages = messages
+        for chunk in self.chunks:
+            yield chunk
+
+
+def stream(openai_adapter, chunks, tools=()):
+    texts = []
+
+    async def on_text(text):
+        texts.append(text)
+
+    model = ChunkModel(chunks)
+    messages = [{"role": "user", "content": "hai"}]
+    turn = openai_adapter.stream_turn(model, messages, list(tools), on_text)
+    return asyncio.run(turn), texts, model
+
+
+def test_stream_turn_streams_text_and_merges_tool_call_pieces(openai_adapter):
+    from langchain_core.messages import AIMessageChunk
+
+    piece = {"name": "tambah", "args": '{"a": ', "id": "c1", "index": 0}
+    rest = {"name": None, "args": "1}", "id": None, "index": 0}
+    chunks = [
+        AIMessageChunk(content="Saya "),
+        AIMessageChunk(content="hitung."),
+        AIMessageChunk(content="", tool_call_chunks=[piece]),
+        AIMessageChunk(content="", tool_call_chunks=[rest]),
+    ]
+
+    turn, texts, model = stream(openai_adapter, chunks, tools=["alat"])
+
+    assert texts == ["Saya ", "hitung."]
+    assert turn == {
+        "content": "Saya hitung.",
+        "tool_calls": [{"id": "c1", "name": "tambah", "args": {"a": 1}}],
+    }
+    assert model.tools == ["alat"]
+    assert model.messages == [{"role": "user", "content": "hai"}]
+
+
+def test_stream_turn_marks_broken_arguments_and_fills_missing_ids(openai_adapter):
+    from langchain_core.messages import AIMessageChunk
+
+    broken = {"name": "rusak", "args": '{"a": 1,,}', "id": "c2", "index": 0}
+    no_id = {"name": "tanpa_id", "args": "{}", "id": None, "index": 1}
+    chunks = [AIMessageChunk(content="", tool_call_chunks=[broken, no_id])]
+
+    turn, _, model = stream(openai_adapter, chunks)
+
+    good, bad = turn["tool_calls"]
+    assert good["name"] == "tanpa_id" and good["id"].startswith("call_")
+    assert bad == {
+        "id": "c2",
+        "name": "rusak",
+        "args": {},
+        "error": "argumen tool bukan JSON yang sah",
+    }
+    # Tanpa tool, model tidak di-bind sama sekali.
+    assert model.tools is None
 
 
 def test_create_embeddings_and_embed_query(openai_adapter):
