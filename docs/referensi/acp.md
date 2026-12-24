@@ -119,7 +119,7 @@ Tabel berikut mencantumkan keenam agent:
 |---|---|---|
 | `kode` | Zul Kode | Membaca modul, dokumentasi, dan aturan gaya Zul, lalu memeriksa kode dan struktur proyek. |
 | `dokumen` | Zul Dokumen | Menyusun laporan HTML, dokumen induk, infografis satu lembar, dan presentasi PPTX. |
-| `data` | Zul Data | Menghitung, mengambil harga emas, indeks, saham IDX, dan crypto, lalu menggambar grafik crypto. |
+| `data` | Zul Data | Menghitung, mengambil harga emas, indeks, saham IDX, dan crypto, menghitung pindah aset, lalu menggambar grafik crypto. |
 | `media` | Zul Media | Menyiapkan footage video Clip dan Photo Dump, dan mengubah foto HEIC menjadi JPG. |
 | `belajar` | Zul Belajar | Menyusun silabus, materi pelajaran, dan mind map, dan mengambil transcript video YouTube. |
 | `riset` | Zul Riset | Menyiapkan dokumen untuk vector database, lalu menyusun deck proposal riset dan poster riset. |
@@ -155,6 +155,7 @@ Kolom **Jenis** adalah jenis tool di ACP. Tool berjenis `edit`, `delete`, `move`
 | `data` | `math_calculator` | `other` | Langsung | `utilities.calculator.math_skill` |
 | `data` | `get_market_price` | `fetch` | Langsung | `utilities.market_price.market_price_skill` |
 | `data` | `get_price_history` | `fetch` | Langsung | `utilities.market_price.market_price_skill` |
+| `data` | `calculate_asset_move` | `fetch` | Langsung | `utilities.market_price.market_price_skill` |
 | `data` | `get_crypto_snapshot` | `fetch` | Langsung | `utilities.crypto_snapshot.crypto_snapshot_skill` |
 | `data` | `get_crypto_chart` | `edit` | Minta izin | `utilities.crypto_chart.crypto_chart_skill` |
 | `media` | `pratinjau_clip_tool` | `edit` | Minta izin | `skills.clip.clip_skill` |

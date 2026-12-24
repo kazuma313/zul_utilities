@@ -29,10 +29,11 @@ uv run --no-dev --extra acp --extra llm --extra mcp zul acp check data
 Keluarannya menyebut setiap tool yang siap:
 
 ```text
-Agent data: 5 dari 5 tool siap.
+Agent data: 6 dari 6 tool siap.
   ok     math_calculator (other, langsung)
   ok     get_market_price (fetch, langsung)
   ok     get_price_history (fetch, langsung)
+  ok     calculate_asset_move (fetch, langsung)
   ok     get_crypto_snapshot (fetch, langsung)
   ok     get_crypto_chart (edit, minta izin)
 ```

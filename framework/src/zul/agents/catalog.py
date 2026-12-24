@@ -118,16 +118,19 @@ AGENTS = (
         name="data",
         title="Zul Data",
         description="Menghitung, mengambil harga emas, indeks, saham IDX, dan "
-        "crypto, lalu menggambar grafik crypto.",
+        "crypto, menghitung pindah aset, lalu menggambar grafik crypto.",
         instructions=(
-            "Kamu menghitung dan mengambil data harga. Pakai math_calculator "
-            "untuk setiap hitungan. Sebut sumber dan waktu setiap harga di "
-            "jawabanmu. Jangan memberi saran membeli atau menjual."
+            "Kamu menghitung dan mengambil data harga. Pakai "
+            "calculate_asset_move untuk menghitung pindah aset, misalnya emas "
+            "ke saham, dan math_calculator untuk hitungan lain. Sebut sumber "
+            "dan waktu setiap harga di jawabanmu. Jangan memberi saran membeli "
+            "atau menjual."
         ),
         tools=(
             ("utilities.calculator.math_skill:math_calculator", "other"),
             (f"{_HARGA}:get_market_price", "fetch"),
             (f"{_HARGA}:get_price_history", "fetch"),
+            (f"{_HARGA}:calculate_asset_move", "fetch"),
             (
                 "utilities.crypto_snapshot.crypto_snapshot_skill:get_crypto_snapshot",
                 "fetch",
