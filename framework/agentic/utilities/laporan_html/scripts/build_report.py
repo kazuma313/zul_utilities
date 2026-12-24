@@ -1271,10 +1271,35 @@ def write_report(
     return {"html": page, "pdf": printed, "warnings": warnings}
 
 
+def find_program(name: str) -> str | None:
+    """Path lengkap program dari folder PATH yang absolut, atau None jika tidak ada.
+
+    Di Windows, shutil.which dan nama program saja dicari di folder kerja
+    sebelum PATH, jadi file program yang kebetulan ada di folder tempat skrip
+    dijalankan akan dipakai, bukan program yang ter-install. Fungsi ini
+    melewati folder kerja dan folder PATH yang relatif, dan di Windows mencoba
+    ekstensi dari PATHEXT seperti shutil.which.
+    """
+    extensions = [""]
+    if os.name == "nt":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        extensions = [ext for ext in pathext.split(";") if ext]
+        if name.lower().endswith(tuple(ext.lower() for ext in extensions)):
+            extensions = [""]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for ext in extensions:
+            program = os.path.join(folder, name + ext)
+            if os.path.isfile(program) and os.access(program, os.X_OK):
+                return program
+    return None
+
+
 def find_browser() -> str | None:
     """Path Edge atau Chrome: CHROME_PATH, lalu PATH, lalu lokasi instalasi biasa."""
     candidates = [os.environ.get("CHROME_PATH", "")]
-    candidates += [shutil.which(name) or "" for name in BROWSER_NAMES]
+    candidates += [find_program(name) or "" for name in BROWSER_NAMES]
     candidates += list(BROWSER_PATHS)
     return next((path for path in candidates if path and Path(path).is_file()), None)
 

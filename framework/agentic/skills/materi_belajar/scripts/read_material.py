@@ -22,7 +22,6 @@ import html
 import io
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -243,9 +242,35 @@ def _as_png_or_jpeg(image: bytes, name: str) -> bytes:
 # PDF: text first, a vision model for pages without text
 # ---------------------------------------------------------------------------
 
+def find_program(name: str) -> str | None:
+    """Full path of a program found in an absolute PATH folder, or None.
+
+    On Windows, shutil.which and a bare program name both look in the working
+    folder before PATH, so a program file sitting in the folder the script runs
+    from would run instead of the installed one. This lookup skips the working
+    folder and relative PATH folders, and on Windows tries the extensions in
+    PATHEXT, as shutil.which does.
+    """
+    extensions = [""]
+    if os.name == "nt":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        extensions = [ext for ext in pathext.split(";") if ext]
+        if name.lower().endswith(tuple(ext.lower() for ext in extensions)):
+            extensions = [""]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for ext in extensions:
+            program = os.path.join(folder, name + ext)
+            if os.path.isfile(program) and os.access(program, os.X_OK):
+                return program
+    return None
+
+
 def _pdf_pages(path: Path) -> list[str]:
-    if shutil.which("pdftotext"):
-        done = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"], capture_output=True,
+    pdftotext = find_program("pdftotext")
+    if pdftotext:
+        done = subprocess.run([pdftotext, "-layout", "-enc", "UTF-8", str(path), "-"], capture_output=True,
                               timeout=180)
         if done.returncode == 0:
             pages = done.stdout.decode("utf-8", errors="replace").split("\f")    # one form feed after each page

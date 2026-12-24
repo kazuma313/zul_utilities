@@ -9,7 +9,7 @@ Skill ini bekerja bersama code assistant yang bisa melihat gambar. Assistant men
 **Sebelum mulai:**
 
 - Python 3.10 atau lebih baru dan `uv`.
-- ffmpeg dan ffprobe di PATH. Periksa dengan `ffmpeg -version`.
+- ffmpeg dan ffprobe di PATH. Periksa dengan `ffmpeg -version`. File `ffmpeg.exe` yang hanya ada di folder kerja tidak dipakai.
 - Node.js 18 atau lebih baru untuk Remotion.
 - Kamu berada di root repository Zul. Skill ini ada di `framework/agentic/skills/photo_dump/` dan tidak ikut paket yang di-install lewat `pip install zul`. Skill ini juga memakai skrip skill `clip` di folder sebelahnya.
 - Foto iPhone berformat HEIC sudah diubah ke JPG. Caranya ada di [Mengonversi foto HEIC ke JPG](mengonversi-heic-ke-jpg.md).

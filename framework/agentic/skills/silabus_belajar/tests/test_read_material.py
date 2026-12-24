@@ -3,8 +3,11 @@
     python -m pytest framework/agentic/skills/silabus_belajar/tests -q -p no:cacheprovider
 """
 
+import importlib.util
 import io
 import json
+import os
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -356,3 +359,46 @@ def test_the_generator_reports_a_file_it_cannot_read(tmp_path):
                       files=[str(tmp_path / "hilang.pdf")])
 
     assert not res["ok"] and "hilang.pdf: file not found" in res["error"]
+
+
+# ---------------------------------------------------------------------------
+# pdftotext only from absolute PATH folders
+# ---------------------------------------------------------------------------
+
+EXE = ".EXE" if os.name == "nt" else ""
+
+
+def install(folder: Path, name: str) -> Path:
+    """An empty program file that find_program accepts on this system."""
+    folder.mkdir(parents=True, exist_ok=True)
+    program = folder / f"{name}{EXE}"
+    program.write_text("", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+def test_pdftotext_runs_from_path_and_never_from_the_working_folder(tmp_path, monkeypatch):
+    # materi_belajar has a read_material.py of the same
+    # name, so this skill's copy is loaded by path.
+    spec = importlib.util.spec_from_file_location("_silabus_read_material", SKILL / "scripts" / "read_material.py")
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    install(tmp_path / "work", "pdftotext")
+    install(tmp_path / "work" / "relative", "pdftotext")
+    pdftotext = install(tmp_path / "bin", "pdftotext")
+    monkeypatch.chdir(tmp_path / "work")
+    monkeypatch.setenv("PATH", os.pathsep.join(["relative", str(tmp_path / "bin")]))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout=b"Halaman satu\f", stderr=b"")
+
+    monkeypatch.setattr(reader.subprocess, "run", run)
+
+    assert reader._pdf_pages(Path("materi.pdf")) == ["Halaman satu"]
+    assert os.path.normcase(calls[0][0]) == os.path.normcase(str(pdftotext))
+
+    pdftotext.unlink()
+    assert reader.find_program("pdftotext") is None

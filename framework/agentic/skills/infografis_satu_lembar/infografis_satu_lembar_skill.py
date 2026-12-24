@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -55,8 +54,33 @@ def _ambil_json(isi) -> tuple[dict | None, str]:
     return data, ""
 
 
+def _cari_program(nama: str) -> str | None:
+    """Path lengkap program dari folder PATH yang absolut, atau None jika tidak ada.
+
+    Di Windows, shutil.which dan nama program saja dicari di folder kerja
+    sebelum PATH, jadi file program yang kebetulan ada di folder tempat skrip
+    dijalankan akan dipakai, bukan program yang ter-install. Fungsi ini
+    melewati folder kerja dan folder PATH yang relatif, dan di Windows mencoba
+    ekstensi dari PATHEXT seperti shutil.which.
+    """
+    akhiran = [""]
+    if os.name == "nt":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        akhiran = [ext for ext in pathext.split(";") if ext]
+        if nama.lower().endswith(tuple(ext.lower() for ext in akhiran)):
+            akhiran = [""]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for ext in akhiran:
+            program = os.path.join(folder, nama + ext)
+            if os.path.isfile(program) and os.access(program, os.X_OK):
+                return program
+    return None
+
+
 def _jalankan(argumen: list[str]) -> tuple[int, str]:
-    node = shutil.which("node")
+    node = _cari_program("node")
     if node is None:
         return 127, (
             "Node.js tidak ditemukan. Pasang Node 18 atau lebih baru "

@@ -323,6 +323,10 @@ def save_results(name: str, results: dict) -> None:
 # Previews
 # ---------------------------------------------------------------------------
 
+# Windows PowerShell by full path, because a bare
+# name is also looked up in the working folder.
+POWERSHELL = Path(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
+                  "powershell.exe")
 EXPORT_SLIDES = r"""
 param([string]$Pptx, [string]$OutDir, [int]$Width = 640)
 $app = New-Object -ComObject PowerPoint.Application
@@ -344,7 +348,7 @@ def export_slides(pptx: Path) -> list[Path]:
     script = OUT / "_export_slides.ps1"
     script.write_text(EXPORT_SLIDES, encoding="utf-8")
     try:
-        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), str(pptx), str(target), "960"],
+        subprocess.run([str(POWERSHELL), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), str(pptx), str(target), "960"],
                        capture_output=True, timeout=240)
     except (OSError, subprocess.TimeoutExpired):
         return []

@@ -12,8 +12,8 @@
 from __future__ import annotations
 
 import html
+import os
 import re
-import shutil
 import subprocess
 import sys
 import zipfile
@@ -44,9 +44,35 @@ def _docx(path: Path) -> str:
     return "\n".join(paras)
 
 
+def find_program(name: str) -> str | None:
+    """Full path of a program found in an absolute PATH folder, or None.
+
+    On Windows, shutil.which and a bare program name both look in the working
+    folder before PATH, so a program file sitting in the folder the script runs
+    from would run instead of the installed one. This lookup skips the working
+    folder and relative PATH folders, and on Windows tries the extensions in
+    PATHEXT, as shutil.which does.
+    """
+    extensions = [""]
+    if os.name == "nt":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        extensions = [ext for ext in pathext.split(";") if ext]
+        if name.lower().endswith(tuple(ext.lower() for ext in extensions)):
+            extensions = [""]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for ext in extensions:
+            program = os.path.join(folder, name + ext)
+            if os.path.isfile(program) and os.access(program, os.X_OK):
+                return program
+    return None
+
+
 def _pdf(path: Path) -> str:
-    if shutil.which("pdftotext"):
-        r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"], capture_output=True, timeout=120)
+    pdftotext = find_program("pdftotext")
+    if pdftotext:
+        r = subprocess.run([pdftotext, "-layout", "-enc", "UTF-8", str(path), "-"], capture_output=True, timeout=120)
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.decode("utf-8", errors="replace")
     try:

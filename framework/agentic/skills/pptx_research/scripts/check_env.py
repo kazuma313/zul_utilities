@@ -9,7 +9,6 @@ Exit code 0 = ready, 1 = not ready.
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -54,7 +53,8 @@ def main() -> int:
     else:
         print(f"[FAIL] template missing: {tpl}\n       see references/template_setup.md")
         ok = False
-    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    from render_preview import find_program
+    soffice = find_program("soffice") or find_program("libreoffice")
     print(f"[{'ok' if soffice else 'info'}]   LibreOffice {'found' if soffice else 'not found'} "
           "(optional, only for scripts/render_preview.py)")
 

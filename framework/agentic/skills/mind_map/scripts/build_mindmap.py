@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +25,7 @@ from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from extract_text import find_program  # noqa: E402
 from outline_parser import parse_mindmap, to_mermaid, to_outline  # noqa: E402
 from render_svg import THEMES, render, stats  # noqa: E402
 
@@ -93,7 +93,7 @@ def find_browser():
     if env and Path(env).is_file():
         return env
     for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome", "msedge", "microsoft-edge"):
-        exe = shutil.which(name)
+        exe = find_program(name)
         if exe:
             return exe
     for c in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",

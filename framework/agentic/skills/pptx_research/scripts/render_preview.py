@@ -12,16 +12,41 @@ Exit code 0 on success, 1 on failure (message on stdout).
 from __future__ import annotations
 
 import argparse
-import shutil
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 
+def find_program(name: str) -> str | None:
+    """Full path of a program found in an absolute PATH folder, or None.
+
+    On Windows, shutil.which and a bare program name both look in the working
+    folder before PATH, so a program file sitting in the folder the script runs
+    from would run instead of the installed one. This lookup skips the working
+    folder and relative PATH folders, and on Windows tries the extensions in
+    PATHEXT, as shutil.which does.
+    """
+    extensions = [""]
+    if os.name == "nt":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        extensions = [ext for ext in pathext.split(";") if ext]
+        if name.lower().endswith(tuple(ext.lower() for ext in extensions)):
+            extensions = [""]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for ext in extensions:
+            program = os.path.join(folder, name + ext)
+            if os.path.isfile(program) and os.access(program, os.X_OK):
+                return program
+    return None
+
+
 def _find_soffice() -> str | None:
     for name in ("soffice", "libreoffice"):
-        exe = shutil.which(name)
+        exe = find_program(name)
         if exe:
             return exe
     for cand in (
@@ -51,8 +76,9 @@ def pptx_to_pdf(pptx: Path, out_dir: Path) -> Path:
 
 
 def pdf_to_pngs(pdf: Path, out_dir: Path, dpi: int) -> list[Path]:
-    if shutil.which("pdftoppm"):
-        subprocess.run(["pdftoppm", "-png", "-r", str(dpi), str(pdf), str(out_dir / "slide")],
+    pdftoppm = find_program("pdftoppm")
+    if pdftoppm:
+        subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf), str(out_dir / "slide")],
                        capture_output=True, timeout=300, check=True)
         return sorted(out_dir.glob("slide-*.png"))
     try:

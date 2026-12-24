@@ -9,7 +9,6 @@ Exit code 0 = ready (icons may still be disabled), 1 = not ready.
 from __future__ import annotations
 
 import argparse
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,7 +30,8 @@ def main() -> int:
         ok = False
 
     if engine._node_ok():
-        ver = subprocess.run(["node", "--version"], capture_output=True, text=True).stdout.strip()
+        node = engine.find_program("node")
+        ver = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip()
         print(f"[ok]   Node.js {ver}")
     else:
         print("[FAIL] Node.js not found on PATH -> install Node 18+ from https://nodejs.org")
@@ -52,7 +52,7 @@ def main() -> int:
         print("[warn] icon packages missing -> decks still build, but WITHOUT icons")
         print(f"       fix: cd \"{engine.SKILL_DIR}\" && npm install")
 
-    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    soffice = engine.find_program("soffice") or engine.find_program("libreoffice")
     print(f"[{'ok' if soffice else 'info'}]   LibreOffice {'found' if soffice else 'not found'}"
           " (optional, only for scripts/render_preview.py)")
 

@@ -135,7 +135,7 @@ Cara setiap bahan dibaca:
 
 | Bahan | Cara dibaca |
 |---|---|
-| PDF berteks | Teksnya diambil dengan `pdftotext` jika ter-install, atau dengan `pypdf`. Cepat, dan teksnya persis. |
+| PDF berteks | Teksnya diambil dengan `pdftotext` jika ada di PATH, atau dengan `pypdf`. Cepat, dan teksnya persis. |
 | PDF hasil scan | Halaman tanpa teks diubah menjadi gambar dengan `pypdfium2`, lalu dibaca model vision. Paling banyak 10 halaman. |
 | Gambar: png, jpg, jpeg, webp, gif, bmp | Dibaca model vision lewat Ollama, bawaannya `gemma3:4b`. Format webp, gif, dan bmp butuh Pillow. |
 | docx, pptx, xlsx | Teks diambil langsung dari isi file, tanpa package tambahan. File lama .doc dan .ppt harus disimpan ulang sebagai .docx atau .pptx. |

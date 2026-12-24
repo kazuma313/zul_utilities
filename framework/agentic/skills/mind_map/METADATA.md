@@ -1,15 +1,15 @@
 ---
 name: mind-map
 description: Draw a mind map (PNG, SVG, PDF, interactive HTML, Markdown or Mermaid) from anything the user gives you - a lesson, chapter, article, notes, a PDF/DOCX file or just a topic. Central topic in the middle, coloured main branches, sub points and details on curved lines, five colour themes, radial or left-to-right layout. Use when the user asks for a mind map, peta pikiran, peta konsep, concept map, ringkasan bercabang or a visual summary of study material. You write a short indented outline; the script lays it out and draws it. Needs Python 3.9+ only for SVG/HTML/MD; PNG/PDF need Edge, Chrome or Chromium.
-version: 1.0.0
+version: 1.0.1
 license: MIT (skill code); Poppins font under the SIL Open Font License 1.1 (assets/fonts/LICENSE-Poppins-OFL.txt)
 requires:
   python: ">=3.9"
   pip: []                      # standard library only for SVG/HTML/MD/MMD
   optional:
-    - Microsoft Edge, Google Chrome or Chromium (PNG, PDF)   # or pip install cairosvg
+    - Microsoft Edge, Google Chrome or Chromium (PNG, PDF)   # or pip install cairosvg; looked up only in absolute PATH folders and the usual install folders
     - Pillow (exact PNG cropping)                             # pip install pillow
-    - pdftotext (poppler) or pypdf (PDF sources)              # pip install pypdf
+    - pdftotext (poppler) or pypdf (PDF sources)              # pip install pypdf; pdftotext only from absolute PATH folders
     - langchain-core (scripts/langchain_tool.py)
 entry: mind_map_skill.py
 tools:

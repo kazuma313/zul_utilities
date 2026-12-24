@@ -1,7 +1,7 @@
 ---
 name: silabus-belajar
 description: Learning path for one topic as a visual HTML page - final skills, a module map, module cards with a main question, checkable objectives, terms and an exercise, a weekly schedule, a final project and sources, with progress the reader can tick. Use whenever the user wants to learn something step by step or needs a study plan - "buatkan silabus", "kurikulum", "roadmap belajar", "rencana belajar", "learning path", "saya mau belajar X dari nol", "ajari saya X step by step" - even without the words silabus or HTML. Pairs with materi-belajar, which writes each module's lesson from its card. Runs with a local model through Ollama (the model writes JSON, code builds the page) or with any model that writes the JSON itself.
-version: 2.0.0
+version: 2.0.1
 requires:
   python: ">=3.9"
   pip: []                      # standard library only
@@ -23,5 +23,5 @@ assets: [template-silabus.html, silabus.schema.json, prompts/system_prompt.txt]
 references: [SKILL-claude.md (the original claude.ai workflow), contoh-silabus.html, diagram-recipes.md]
 outputs: [html, json]
 pairs_with: materi_belajar (the JSON's module cards are its contracts)
-verified: 2026-10-08 with gemma3:4b, qwen3:4b and qwen3:8b on an RTX 3060 Laptop 6 GB (Ollama 0.32.6, OLLAMA_VULKAN=0), two topics each, against Claude-written reference specs; results in framework/studies/learning_skills_comparison and docs/konsep/model-lokal-untuk-skill-belajar.md
+verified: 2026-10-08 with gemma3:4b, qwen3:4b and qwen3:8b on an RTX 3060 Laptop 6 GB (Ollama 0.32.6, OLLAMA_VULKAN=0), two topics each, against Claude-written reference specs; results in framework/studies/learning_skills_comparison and docs/konsep/model-lokal-untuk-skill-belajar.md; 2.0.1 looks up pdftotext only in absolute PATH folders and runs it by full path (in 2.0.0 a pdftotext.exe in the working folder could run on Windows)
 ---

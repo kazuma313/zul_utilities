@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -166,8 +167,8 @@ def test_text_that_is_not_json_gets_a_plain_message():
     assert "bukan JSON" in skill.periksa_infografis("[1, 2]")
 
 
-def test_without_node_the_message_says_what_to_install(monkeypatch):
-    monkeypatch.setattr(skill.shutil, "which", lambda _: None)
+def test_without_node_the_message_says_what_to_install(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path))
 
     laporan = skill.periksa_infografis(isi_contoh())
 
@@ -245,3 +246,64 @@ def test_the_png_is_4_by_5_and_the_text_does_not_overlap(folder_hasil):
     assert png_ukuran(folder_hasil / "uji" / "infografis.png") == (2160, 2700)
     assert "tidak ada teks yang bertumpuk" in laporan
     assert (folder_hasil / "uji" / "infografis.pdf").is_file()
+
+
+# --------------------------------------------------------------------------
+# Node hanya dari folder PATH yang absolut
+# --------------------------------------------------------------------------
+
+EXE = ".EXE" if os.name == "nt" else ""
+
+
+def pasang(folder: Path, nama: str) -> Path:
+    """File program kosong yang diterima _cari_program di sistem ini."""
+    folder.mkdir(parents=True, exist_ok=True)
+    program = folder / f"{nama}{EXE}"
+    program.write_text("", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+@pytest.fixture
+def folder_bin(tmp_path, monkeypatch):
+    """Satu-satunya folder PATH yang absolut, kosong di awal.
+
+    node palsu ditaruh di folder kerja dan di folder PATH yang relatif.
+    Keduanya tidak boleh dijalankan.
+    """
+    pasang(tmp_path / "kerja", "node")
+    pasang(tmp_path / "kerja" / "relatif", "node")
+    (tmp_path / "bin").mkdir()
+    monkeypatch.chdir(tmp_path / "kerja")
+    monkeypatch.setenv("PATH", os.pathsep.join(["relatif", str(tmp_path / "bin")]))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    return tmp_path / "bin"
+
+
+def test_node_in_the_working_folder_is_never_run(folder_bin, monkeypatch):
+    jalan = []
+
+    def run(perintah, **_):
+        jalan.append(perintah)
+        return subprocess.CompletedProcess(perintah, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(skill.subprocess, "run", run)
+
+    kode, teks = skill._jalankan(["scripts/cek.mjs"])
+
+    assert (kode, jalan) == (127, [])
+    assert teks.startswith("Node.js tidak ditemukan")
+
+
+def test_node_runs_by_its_full_path_from_path(folder_bin, monkeypatch):
+    node = pasang(folder_bin, "node")
+    jalan = []
+
+    def run(perintah, **_):
+        jalan.append(perintah)
+        return subprocess.CompletedProcess(perintah, 0, stdout="LOLOS", stderr="")
+
+    monkeypatch.setattr(skill.subprocess, "run", run)
+
+    assert skill._jalankan(["scripts/cek.mjs"]) == (0, "LOLOS")
+    assert os.path.normcase(jalan[0][0]) == os.path.normcase(str(node))

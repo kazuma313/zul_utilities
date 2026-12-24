@@ -682,7 +682,7 @@ def _people(raw: dict, base: Path) -> dict:
 
 def _ffmpeg(args: list[str]) -> None:
     done = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args],
+        [pf.program("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", *args],
         capture_output=True,
         text=True,
         check=False,
@@ -695,7 +695,7 @@ def probe_size(path: Path) -> tuple[int, int]:
     """Lebar dan tinggi frame pertama yang sudah tegak, misalnya proxy atau PNG."""
     out = subprocess.run(
         [
-            "ffprobe",
+            pf.program("ffprobe"),
             "-v",
             "error",
             "-select_streams",
@@ -814,7 +814,7 @@ def read_date(src: Path) -> str | None:
         args = ["-show_entries", "format_tags"]
         keys = ("com.apple.quicktime.creationdate", "creation_time")
     out = subprocess.run(
-        ["ffprobe", "-v", "error", *args, "-of", "json", str(src)],
+        [pf.program("ffprobe"), "-v", "error", *args, "-of", "json", str(src)],
         capture_output=True,
         text=True,
         check=False,

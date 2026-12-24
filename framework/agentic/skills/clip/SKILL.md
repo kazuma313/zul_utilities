@@ -19,6 +19,8 @@ sini. Video referensi dan lirik lagunya tidak ikut repository.
 
 **Kebutuhan:** ffmpeg dan ffprobe di PATH, Node.js 18+ untuk Remotion, dan `uv` untuk analisis
 musik (librosa dan faster-whisper; model Whisper sekitar 1,6 GB diunduh saat pertama dipakai).
+ffmpeg dan ffprobe dicari hanya di folder PATH yang absolut, jadi `ffmpeg.exe` di folder kerja
+tidak pernah dijalankan.
 Remotion tidak berlisensi MIT: perorangan dan perusahaan sampai 3 orang boleh memakainya gratis,
 perusahaan yang lebih besar butuh company license. Sebutkan ini kepada pengguna sebelum render
 untuk keperluan organisasi.

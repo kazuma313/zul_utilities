@@ -100,4 +100,4 @@ If you have a tool named `create_mind_map`, call it with the outline as a string
 python scripts/check_env.py --build
 ```
 
-SVG, HTML, Markdown and Mermaid need only Python. PNG and PDF use Microsoft Edge (already on Windows), Google Chrome or Chromium (`POSTER_BROWSER=<path>` if it is not found); without one, `pip install cairosvg` also works, or open the HTML and press Save PNG. PDF sources need `pdftotext` (poppler) or `pip install pypdf`.
+SVG, HTML, Markdown and Mermaid need only Python. PNG and PDF use Microsoft Edge (already on Windows), Google Chrome or Chromium (`POSTER_BROWSER=<path>` if it is not found); without one, `pip install cairosvg` also works, or open the HTML and press Save PNG. PDF sources need `pdftotext` (poppler) or `pip install pypdf`. The browser and `pdftotext` are looked up only in absolute PATH folders (the browser also in its usual install folders), never in the working folder.

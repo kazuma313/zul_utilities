@@ -57,7 +57,7 @@ def read_frames(src: Path, fps: float = 2.0, long_side: int = 1280):
         dump._ffmpeg(["-i", str(src), "-vf", vf, "-frames:v", "1", str(first)])
         width, height = dump.probe_size(first)
     size = width * height * 3
-    command = ["ffmpeg", "-v", "error", "-i", str(src), "-vf", vf]
+    command = [dump.pf.program("ffmpeg"), "-v", "error", "-i", str(src), "-vf", vf]
     command += ["-frames:v", "1"] if still else []
     command += ["-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     process = subprocess.Popen(

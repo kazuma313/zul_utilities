@@ -1,11 +1,11 @@
 ---
 name: infografis-satu-lembar
 description: One-sheet 4:5 infographic (1080x1350, Instagram ready) in three layouts. 'adaptif' composes the sheet from 2 to 4 blocks chosen by the shape of the information (time ribbon, stages, flow, comparison, steps, percentages), and each block's height follows its content. 'produk' explains a product or service through a problem, a solution, a worked example and prices. 'linimasa' (timeline) is a ready-made assembly of adaptive blocks for one historical period split into three eras. Use when the user asks for an infographic ("infografis"), a product summary poster or an explainer post for Instagram. The model only fills one short JSON file; a script checks it with plain-language repair messages and draws it, so a small model can drive it. Needs Node.js 18+; PNG and PDF need Edge, Chrome or Chromium.
-version: 1.0.0
+version: 1.0.1
 license: MIT (skill code); the Geist font is loaded from Google Fonts at render time (SIL Open Font License 1.1) and is not bundled
 requires:
   python: ">=3.9"                # only the wrapper infografis_satu_lembar_skill.py
-  node: ">=18"                   # scripts/*.mjs, no npm packages
+  node: ">=18"                   # scripts/*.mjs, no npm packages; the wrapper takes it only from absolute PATH folders
   pip: []                        # standard library only
   optional:
     - Microsoft Edge, Google Chrome or Chromium (PNG, PDF)   # without it, --tanpa-gambar still writes infografis.html

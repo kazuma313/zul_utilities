@@ -10,6 +10,7 @@ real recording is needed; they are skipped without ffmpeg.
 import importlib.util
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -702,3 +703,60 @@ def test_detect_people_reads_upright_frames_like_the_proxies(footage):
         found["vertikal.mp4"]["kind"] == "video"
         and len(found["vertikal.mp4"]["frames"]) == 6
     )
+
+
+# --------------------------------------------------------------------------
+# Programs only from absolute PATH folders
+# --------------------------------------------------------------------------
+
+EXE = ".EXE" if os.name == "nt" else ""
+
+
+def install(folder: Path, name: str) -> Path:
+    """An empty program file that find_program accepts on this system."""
+    folder.mkdir(parents=True, exist_ok=True)
+    program = folder / f"{name}{EXE}"
+    program.write_text("", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+@pytest.fixture
+def bin_folder(tmp_path, monkeypatch):
+    """The only absolute PATH folder, empty at first.
+
+    ffmpeg and ffprobe are planted in the working folder and in a relative
+    PATH folder. Neither may ever be run.
+    """
+    for name in ("ffmpeg", "ffprobe"):
+        install(tmp_path / "work", name)
+        install(tmp_path / "work" / "relative", name)
+    (tmp_path / "bin").mkdir()
+    monkeypatch.chdir(tmp_path / "work")
+    monkeypatch.setenv("PATH", os.pathsep.join(["relative", str(tmp_path / "bin")]))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    return tmp_path / "bin"
+
+
+def test_ffmpeg_in_the_working_folder_counts_as_missing(bin_folder):
+    assert skill._ffmpeg_missing() == (
+        "GAGAL ffmpeg dan ffprobe tidak ada di PATH. Install ffmpeg lebih dulu."
+    )
+
+
+def test_ffmpeg_and_ffprobe_run_by_their_full_paths(bin_folder, monkeypatch):
+    ffmpeg, ffprobe = install(bin_folder, "ffmpeg"), install(bin_folder, "ffprobe")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout="4x3\n", stderr="")
+
+    monkeypatch.setattr(bd.subprocess, "run", run)
+    bd._ffmpeg(["-i", "foto.jpg", "proxy.jpg"])
+
+    assert bd.probe_size(Path("proxy.jpg")) == (4, 3)
+    assert [os.path.normcase(command[0]) for command in calls] == [
+        os.path.normcase(str(ffmpeg)),
+        os.path.normcase(str(ffprobe)),
+    ]

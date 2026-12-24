@@ -52,7 +52,9 @@ def _outside_root(path: str) -> str:
 
 
 def _ffmpeg_missing() -> str:
-    missing = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
+    missing = [
+        tool for tool in ("ffmpeg", "ffprobe") if _dump.pf.find_program(tool) is None
+    ]
     return (
         f"GAGAL {' dan '.join(missing)} tidak ada di PATH. Install ffmpeg lebih dulu."
         if missing

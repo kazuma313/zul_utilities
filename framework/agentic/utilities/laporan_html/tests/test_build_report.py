@@ -6,6 +6,7 @@ python -m pytest framework/agentic/utilities/laporan_html/tests -q -p no:cachepr
 import base64
 import copy
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -897,3 +898,36 @@ def test_the_wrapper_does_not_change_the_input():
     skill.periksa_laporan(report)
 
     assert report == before
+
+
+# ---------------------------------------------------------------------------
+# Browser only from absolute PATH folders
+# ---------------------------------------------------------------------------
+
+EXE = ".EXE" if os.name == "nt" else ""
+
+
+def install(folder: Path, name: str) -> Path:
+    """An empty program file that find_program accepts on this system."""
+    folder.mkdir(parents=True, exist_ok=True)
+    program = folder / f"{name}{EXE}"
+    program.write_text("", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+def test_the_browser_comes_from_path_and_never_from_the_working_folder(tmp_path, monkeypatch):
+    for name in br.BROWSER_NAMES:
+        install(tmp_path / "work", name)
+        install(tmp_path / "work" / "relative", name)
+    (tmp_path / "bin").mkdir()
+    monkeypatch.chdir(tmp_path / "work")
+    monkeypatch.setenv("PATH", os.pathsep.join(["relative", str(tmp_path / "bin")]))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    monkeypatch.delenv("CHROME_PATH", raising=False)
+    found = br.find_browser()
+    assert found is None or not Path(found).resolve().is_relative_to(tmp_path.resolve())
+
+    msedge = install(tmp_path / "bin", "msedge")
+
+    assert os.path.normcase(br.find_browser()) == os.path.normcase(str(msedge))

@@ -496,9 +496,37 @@ def _strip_bullet_prefix(text: str) -> str:
     return s
 
 
+def find_program(name: str) -> str | None:
+    """Full path of a program found in an absolute PATH folder, or None.
+
+    On Windows, shutil.which and a bare program name both look in the working
+    folder before PATH, so a program file sitting in the folder the script runs
+    from would run instead of the installed one. This lookup skips the working
+    folder and relative PATH folders, and on Windows tries the extensions in
+    PATHEXT, as shutil.which does.
+    """
+    extensions = [""]
+    if os.name == "nt":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        extensions = [ext for ext in pathext.split(";") if ext]
+        if name.lower().endswith(tuple(ext.lower() for ext in extensions)):
+            extensions = [""]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for ext in extensions:
+            program = os.path.join(folder, name + ext)
+            if os.path.isfile(program) and os.access(program, os.X_OK):
+                return program
+    return None
+
+
 def _node_ok() -> bool:
+    node = find_program("node")
+    if node is None:
+        return False
     try:
-        subprocess.run(["node", "--version"], capture_output=True, timeout=10, check=True)
+        subprocess.run([node, "--version"], capture_output=True, timeout=10, check=True)
         return True
     except Exception:
         return False
@@ -546,9 +574,12 @@ def _node_env(node_dir: Path | None) -> dict:
 
 def _node_can_require(modules: list[str], node_dir: Path | None) -> bool:
     code = "".join(f"require('{m}');" for m in modules) + "process.exit(0)"
+    node = find_program("node")
+    if node is None:
+        return False
     try:
         r = subprocess.run(
-            ["node", "-e", code], capture_output=True, timeout=30,
+            [node, "-e", code], capture_output=True, timeout=30,
             env=_node_env(node_dir), cwd=str(node_dir or Path.cwd()),
         )
         return r.returncode == 0
@@ -2064,7 +2095,7 @@ def create_pptx(
             tmp_js = f.name
 
         result = subprocess.run(
-            ["node", tmp_js], capture_output=True, text=True, timeout=180,
+            [find_program("node"), tmp_js], capture_output=True, text=True, timeout=180,
             encoding="utf-8", errors="replace",
             env=_node_env(node_dir), cwd=str(node_dir or Path.cwd()),
         )

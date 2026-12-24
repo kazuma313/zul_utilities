@@ -16,7 +16,9 @@ diuji di Python tanpa Node.js.
 
 **Kebutuhan:**
 
-- ffmpeg dan ffprobe di PATH, Python 3.10+, Node.js 18+ untuk Remotion, dan `uv`.
+- ffmpeg dan ffprobe di PATH, Python 3.10+, Node.js 18+ untuk Remotion, dan `uv`. ffmpeg dan
+  ffprobe dicari hanya di folder PATH yang absolut, jadi `ffmpeg.exe` di folder kerja tidak
+  pernah dijalankan.
 - Skill `clip` di folder sebelahnya. `build_dump.py` memakai `prepare_footage.py` milik clip untuk
   grade warna, pembalik video cermin, dan penyalin lagu. Ketukan lagu diambil dengan
   `analyze_audio.py` milik clip.

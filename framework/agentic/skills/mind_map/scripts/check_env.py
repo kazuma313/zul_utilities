@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -22,6 +21,7 @@ def main() -> int:
     ok = sys.version_info >= (3, 9)
     print(f"[{'ok' if ok else 'FAIL'}]   Python {sys.version.split()[0]}" + ("" if ok else " - 3.9+ required"))
     import build_mindmap as engine
+    from extract_text import find_program
     from render_svg import FONT_DIR
     fonts = sorted(FONT_DIR.glob("poppins-*.woff2"))
     print(f"[{'ok' if fonts else 'warn'}]   {len(fonts)} bundled font files (embedded in SVG/HTML)")
@@ -35,7 +35,8 @@ def main() -> int:
         except ImportError:
             print("[warn] no browser and no cairosvg -> SVG/HTML/MD only. Install Edge/Chrome, `pip install cairosvg`, "
                   "or set POSTER_BROWSER=<path to chrome.exe>")
-    print(f"[{'ok' if shutil.which('pdftotext') else 'info'}]   pdftotext {'found' if shutil.which('pdftotext') else 'not found'}"
+    pdftotext = find_program("pdftotext")
+    print(f"[{'ok' if pdftotext else 'info'}]   pdftotext {'found' if pdftotext else 'not found'}"
           " (PDF sources; alternative: pip install pypdf)")
     try:
         import PIL  # noqa: F401

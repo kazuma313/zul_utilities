@@ -34,7 +34,7 @@ python scripts/generate_materi.py --silabus s.json --module 2 --from-json jawaba
 
 `--model auto` (default) takes the first of `RECOMMENDED` in `scripts/generate_materi.py` that the server has; `--model` or `SKILL_MODEL` chooses another; `--api openai --base-url ...` uses an OpenAI-compatible server. `--sources` (lines `Judul | URL`) works as in silabus_belajar.
 
-`--file` (repeatable) is the learner's own material: PDF, images, docx, pptx, xlsx, html, text files, a folder or a link, read by `scripts/read_material.py`. Office files and text PDFs need only the standard library (`pdftotext` or `pypdf` for PDF); images and scanned pages go to a local vision model through Ollama (gemma3:4b, or `VISION_MODEL_ID`), and every file read that way is reported, because a vision model misreads. The model gets the first 12,000 characters and is told to use only their facts. `python scripts/read_material.py FILE` prints what was read.
+`--file` (repeatable) is the learner's own material: PDF, images, docx, pptx, xlsx, html, text files, a folder or a link, read by `scripts/read_material.py`. Office files and text PDFs need only the standard library (`pdftotext` or `pypdf` for PDF; `pdftotext` is looked up only in absolute PATH folders, never in the working folder); images and scanned pages go to a local vision model through Ollama (gemma3:4b, or `VISION_MODEL_ID`), and every file read that way is reported, because a vision model misreads. The model gets the first 12,000 characters and is told to use only their facts. `python scripts/read_material.py FILE` prints what was read.
 
 The last lines list every repair and every rule the checks found broken.
 

@@ -113,4 +113,4 @@ Sections are placed in rows of a 12-column grid and each row is as tall as its c
 python scripts/check_env.py --build
 ```
 
-PDF and PNG use Microsoft Edge (already on Windows), Google Chrome or Chromium. Without one, the HTML is still written: open it in any browser and print to PDF.
+PDF and PNG use Microsoft Edge (already on Windows), Google Chrome or Chromium, looked up only in absolute PATH folders and their usual install folders, never in the working folder. Without one, the HTML is still written: open it in any browser and print to PDF.

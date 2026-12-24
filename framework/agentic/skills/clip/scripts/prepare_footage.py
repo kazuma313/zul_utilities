@@ -51,6 +51,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import shutil
 import statistics
 import subprocess
@@ -88,11 +89,44 @@ GRADES = {
 SPREAD_LABELS = {"mid": "kecerahan", "warm": "hangat-dingin", "tint": "hijau-magenta", "sat": "saturasi"}
 
 
+def find_program(name: str) -> str | None:
+    """Path lengkap program dari folder PATH yang absolut, atau None jika tidak ada.
+
+    Di Windows, shutil.which dan nama program saja dicari di folder kerja
+    sebelum PATH, jadi file program yang kebetulan ada di folder tempat skrip
+    dijalankan akan dipakai, bukan program yang ter-install. Fungsi ini
+    melewati folder kerja dan folder PATH yang relatif, dan di Windows mencoba
+    ekstensi dari PATHEXT seperti shutil.which.
+    """
+    extensions = [""]
+    if os.name == "nt":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        extensions = [ext for ext in pathext.split(";") if ext]
+        if name.lower().endswith(tuple(ext.lower() for ext in extensions)):
+            extensions = [""]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for ext in extensions:
+            program = os.path.join(folder, name + ext)
+            if os.path.isfile(program) and os.access(program, os.X_OK):
+                return program
+    return None
+
+
+def program(name: str) -> str:
+    """find_program untuk ffmpeg dan ffprobe, dengan RuntimeError jika programnya tidak ada."""
+    found = find_program(name)
+    if found is None:
+        raise RuntimeError(f"{name} tidak ada di PATH. Install ffmpeg lebih dulu.")
+    return found
+
+
 def duration(path: Path) -> float:
     if path.suffix.lower() in IMAGE_EXT:
         return 1e9
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        [program("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
         capture_output=True, text=True, check=True,
     ).stdout.strip()
     return float(out)
@@ -127,7 +161,7 @@ def mirrored(src: Path) -> bool:
     if src.suffix.lower() in IMAGE_EXT:
         return False
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data",
+        [program("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data",
          "-of", "json", str(src)],
         capture_output=True, text=True, check=True,
     ).stdout
@@ -151,7 +185,7 @@ def sample(src: Path, start: float = 0.0, length: float | None = None, vf: str =
     pixels: list[tuple[int, int, int]] = []
     for t in times:
         seek = [] if still else ["-ss", f"{min(t, max(0.0, last - 0.1)):.3f}"]
-        raw = subprocess.run(["ffmpeg", "-v", "error", *seek, "-i", str(src), "-vf", f"{vf},scale=96:54",
+        raw = subprocess.run([program("ffmpeg"), "-v", "error", *seek, "-i", str(src), "-vf", f"{vf},scale=96:54",
                               "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              capture_output=True, check=True).stdout
         pixels += [(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw) - 2, 3)]
@@ -240,13 +274,13 @@ def cut(src: Path, dst: Path, start: float, length: float, vf: str) -> None:
     pad = max(0.0, length - (duration(src) - start))
     if pad > 0:  # sumber terlalu pendek: tahan frame terakhir
         vf += f",tpad=stop_mode=clone:stop_duration={pad:.3f}"
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *input_args(src, start, length),
+    cmd = [program("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", *input_args(src, start, length),
            "-vf", vf, "-an", "-c:v", "libx264", "-crf", "18", "-preset", "fast", "-t", f"{length:.3f}", str(dst)]
     subprocess.run(cmd, check=True)
 
 
 def grab(src: Path, dst: Path, start: float, vf: str) -> None:
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *input_args(src, start + 0.15, 0.2),
+    cmd = [program("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", *input_args(src, start + 0.15, 0.2),
            "-vf", vf, "-frames:v", "1", str(dst)]
     # drawtext memicu peringatan Fontconfig yang
     # tidak berbahaya di Windows; redam stderr.
@@ -368,7 +402,7 @@ def preview_plan(plan_path: Path, out_jpg: Path, intro_sec: float = 5.13, clip_s
                              ":box=1:boxcolor=black@0.7")
         cols = 6
         rows = -(-len(jobs) // cols)
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-framerate", "1",
+        subprocess.run([program("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-framerate", "1",
                         "-i", str(Path(tmp) / "%03d.jpg"), "-vf", f"tile={cols}x{rows}:color=black",
                         "-frames:v", "1", str(out_jpg)], check=True)
     return len(jobs)
