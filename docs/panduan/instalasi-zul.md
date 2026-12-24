@@ -45,6 +45,7 @@ Setiap kelompok utilities punya extra sendiri. Tabel berikut memetakan extra ke 
 | `tracking` | [`ByteTracker` dari Computer Vision](mendeteksi-dan-melacak-orang.md) | `lap` | 2 MB |
 | `detection` | [Deteksi orang dengan RF-DETR](mendeteksi-dan-melacak-orang.md) | `vision`, `tracking`, dan `rfdetr`, yang ikut meng-install PyTorch, transformers, dan supervision  | 3,4 GB |
 | `mcp` | [MCP server untuk code assistant](menghubungkan-code-assistant.md) | `mcp` | 33 MB |
+| `acp` | [Agent Zul di editor lewat ACP](menjalankan-agent-lewat-acp.md), bersama `llm` dan `mcp` | `agent-client-protocol` | 1 MB |
 | `evaluation` | [Evaluasi retrieval dan RAG dengan ragas](mengevaluasi-retrieval.md) | `ragas`, `openpyxl`, `rapidfuzz`, `tqdm` | 348 MB |
 | `all` | Semua di atas | Semua di atas  | 3,7 GB |
 
@@ -60,6 +61,7 @@ Pasang hanya extra untuk topik yang kamu kerjakan. Tabel berikut menunjukkan per
 | Menyimpan dan mencari vektor di [Milvus](memakai-milvus.md) atau [Redis](memakai-redis.md) | `milvus`, `redis` | 61 MB |
 | Memanggil [LLM dan embedding](memanggil-llm-dan-embedding.md), atau menjalankan graph LangGraph | `llm` | 27 MB |
 | Menghubungkan [code assistant lewat MCP](menghubungkan-code-assistant.md), termasuk merapikan struktur proyek | `mcp` | 33 MB |
+| Menjalankan [agent Zul di editor lewat ACP](menjalankan-agent-lewat-acp.md), misalnya Zed | `acp`, `llm`, `mcp` | 59 MB |
 | [Mengevaluasi retrieval](mengevaluasi-retrieval.md) dengan ragas, dengan Redis dan LLM | `evaluation`, `redis`, `llm` | sekitar 370 MB |
 | Mengubah [Markdown menjadi PDF dan PPTX](mengonversi-markdown.md), membaca PDF, dan membuat grafik | `converter`, `pdf`, `analysis` | 244 MB |
 | [Menggambar di frame](menggambar-di-frame.md) dan membaca video, tanpa model deteksi | `vision`, `tracking` | 120 MB |
@@ -87,8 +89,8 @@ Dua extra mendominasi ukuran: `ocr` dan `detection`, karena keduanya meng-instal
 | Pilihan | Paket | Ruang disk |
 |---|---|---|
 | Instalasi dasar | 19 | 60 MB |
-| Semua extra kecuali `ocr` dan `detection` | 158 | sekitar 650 MB |
-| `zul[all]` | 203 | sekitar 3,8 GB |
+| Semua extra kecuali `ocr` dan `detection` | 159 | sekitar 650 MB |
+| `zul[all]` | 204 | sekitar 3,8 GB |
 
 Memasang semuanya (`zul[all]`) sekitar enam kali lebih besar dibanding semua extra tanpa `ocr` dan `detection`. Jika kamu tidak memakai deteksi orang atau Docling, jangan memasang kedua extra itu.
 
@@ -240,6 +242,7 @@ Pesan seperti `No module named 'pymilvus'` berarti extra untuk utility itu belum
 | `lap` | `tracking` |
 | `rfdetr` | `detection` |
 | `mcp` | `mcp` |
+| `acp` | `acp` |
 | `ragas`, `openpyxl`, `tqdm` | `evaluation` |
 
 Install extra itu dengan perintah di [Instalasi sebagian utilities](#instalasi-sebagian-utilities), langkah 2.

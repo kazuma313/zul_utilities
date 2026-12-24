@@ -199,11 +199,12 @@ Kode itu mencetak tiga masalah bernomor, lalu pemeriksaan yang dijalankan:
 Diperiksa: sintaks dan paragraf komentar anak tangga, serta docstring modul (`Gunanya:` dan `Cara pakai:`) dan library pihak ketiga yang diimpor di luar adapter.
 ```
 
-Adapter `zul.adapters.mcp` membungkus SDK MCP dengan fungsi `create_server`, `add_tool`, `add_resource`, `add_prompt`, `run_stdio`, dan `self_check`. Nama fungsi menjadi nama tool, docstring menjadi deskripsinya, dan type hint menjadi skema argumennya. `add_tool` dan `add_resource` menerima `failures`, daftar exception yang dikirim sebagai jawaban galat; `zul.assistant.server` mengisinya dengan `RequestError`. Server dari `create_server` memeriksa nama dan argumen wajib prompt sebelum SDK merendernya, karena SDK mengirim kegagalan prompt lewat stdio dengan kode `0`.
+Adapter `zul.adapters.mcp` membungkus SDK MCP dengan fungsi `create_server`, `add_tool`, `add_resource`, `add_prompt`, `run_stdio`, dan `self_check`. Nama fungsi menjadi nama tool, docstring menjadi deskripsinya, dan type hint menjadi skema argumennya. `add_tool` juga menerima `name` untuk nama tool yang berbeda dari nama fungsinya, dan fungsi async tetap dijalankan sebagai coroutine. `add_tool` dan `add_resource` menerima `failures`, daftar exception yang dikirim sebagai jawaban galat; `zul.assistant.server` mengisinya dengan `RequestError`. Server dari `create_server` memeriksa nama dan argumen wajib prompt sebelum SDK merendernya, karena SDK mengirim kegagalan prompt lewat stdio dengan kode `0`.
 
 ## Halaman terkait
 
 - [Tutorial: Menghubungkan Zul ke code assistant](../tutorial/code-assistant.md)
 - [Panduan: Menghubungkan code assistant lain](../panduan/menghubungkan-code-assistant.md)
 - [Perintah zul](cli.md)
+- [Agent ACP](acp.md), untuk memakai tool Zul per agent dari editor
 - [Lapisan adapter](../konsep/lapisan-adapter.md)

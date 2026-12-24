@@ -22,6 +22,7 @@ Pasang Zul (https://github.com/kazuma313/zul_utilities) di komputerku, tetapi ha
 Langkah 1. Tanyakan apa yang aku butuhkan.
 Pakai alat tanya jawab yang kamu punya (misalnya AskUserQuestion di Claude Code). Jika tidak ada, tanyakan lewat chat. Aku boleh memilih lebih dari satu:
 - MCP untuk code assistant: extra mcp
+- Agent Zul di editor lewat ACP, misalnya Zed: extra acp, llm, dan mcp
 - OCR dokumen: extra ocr (Docling, jalan di komputerku, besar) dan atau extra gemini (lewat API Gemini, kecil)
 - Evaluasi retrieval dan RAG dengan ragas: extra evaluation
 - Vector database: extra milvus dan atau redis
@@ -66,10 +67,11 @@ Jalankan satu perintah per extra. Perintah itu mengimpor library extra tersebut 
 - detection (3,4 GB): python -c "import rfdetr, zul.computer_vision.detection"
 - evaluation (348 MB): python -c "import zul.adapters.ragas, zul.evaluation.judge"
 - mcp (33 MB): python -c "import mcp, zul.assistant.server"
+- acp (1 MB): python -c "import acp, zul.adapters.acp"
 Untuk extra all, jalankan semua perintah di atas. Jalankan juga zul --version.
 
-Langkah 6. Jika aku memilih MCP.
-Jalankan zul mcp check. Hasilnya harus diawali MCP server zul siap. Lalu daftarkan servernya. Di Claude Code: claude mcp add --scope user zul -- zul mcp serve. Untuk client lain, jalankan zul mcp config NAMA_CLIENT (claude-code, cursor, vscode, atau claude-desktop), tunjukkan hasilnya kepadaku, dan tanyakan dulu sebelum menulis ke file konfigurasi.
+Langkah 6. Jika aku memilih MCP atau ACP.
+Jalankan zul mcp check. Hasilnya harus diawali MCP server zul siap. Lalu daftarkan servernya. Di Claude Code: claude mcp add --scope user zul -- zul mcp serve. Untuk client lain, jalankan zul mcp config NAMA_CLIENT (claude-code, cursor, vscode, atau claude-desktop), tunjukkan hasilnya kepadaku, dan tanyakan dulu sebelum menulis ke file konfigurasi. Untuk ACP, tanyakan agent mana yang aku pakai (kode, dokumen, data, media, belajar, atau riset), jalankan zul acp check NAMA_AGENT, lalu zul acp config NAMA_AGENT. Agent selain kode butuh checkout repository Zul dan opsi --repo. Tunjukkan hasilnya, dan tanyakan dulu sebelum menulis ke settings Zed.
 
 Langkah 7. Laporkan.
 Tulis apa yang terpasang, perintah yang dijalankan, hasil pemeriksaan, dan yang masih harus kusiapkan sendiri, misalnya API key di environment variable. Jangan membuat atau mengisi file .env sendiri.
@@ -108,7 +110,7 @@ Argumennya opsional, dan assistant tetap bertanya untuk memastikan. Di client se
 | 3 | Menunjukkan extra, perintah, dan ukuran | Ya |
 | 4 | Memasang extra yang kamu setujui | Sudah disetujui di langkah 3 |
 | 5 | Memeriksa setiap extra dengan satu perintah impor | Tidak |
-| 6 | Menjalankan `zul mcp check` dan mendaftarkan server, jika kamu memilih MCP | Ya, sebelum menulis file konfigurasi |
+| 6 | Menjalankan `zul mcp check` dan mendaftarkan server jika kamu memilih MCP, atau `zul acp check` dan `zul acp config` jika kamu memilih ACP | Ya, sebelum menulis file konfigurasi |
 | 7 | Melaporkan hasilnya | Tidak |
 
 ## Halaman terkait

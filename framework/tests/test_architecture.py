@@ -21,6 +21,7 @@ VENDOR_DIR = ADAPTERS_DIR / "_vendor"
 #
 
 ADAPTERS = {
+    "acp": {"acp"},
     "docling": {"docling"},
     "gemini": {"google"},
     "langchain_openai": {"langchain_openai"},

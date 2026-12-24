@@ -45,6 +45,7 @@ Library berikut hanya ter-install jika extra-nya diminta, misalnya `pip install 
 | `tracking` | `lap` | Memasangkan track dengan deteksi di `ByteTracker` | `lap` | BSD-2-Clause | `>=0.5.12` |
 | `detection` | `rfdetr` | Mendeteksi orang dan 17 keypoint pose | `rfdetr` | Apache 2.0 | `>=1.11.2,<1.12` |
 | `mcp` | `mcp` | MCP server untuk code assistant: `zul mcp serve` | `mcp` | MIT | `>=2.3,<3` |
+| `acp` | `agent-client-protocol` | Agent Zul untuk editor lewat ACP: `zul acp serve` | `acp` | Apache 2.0 | `>=1.1,<2` |
 | `evaluation` | `ragas` | Skor retrieval dan RAG dengan model penilai | `ragas` | Apache 2.0 | `>=0.4.3,<0.5` |
 | `evaluation` | `openpyxl` | Membaca dataset tanya-jawab dari file .xlsx | `openpyxl` | MIT | `>=3.1` |
 | `evaluation` | `rapidfuzz` | Kemiripan teks untuk metrik ragas tanpa LLM | Dipakai oleh ragas | MIT | `>=3.0` |

@@ -14,6 +14,7 @@ Fakta untuk dicari cepat: opsi sebuah perintah, bentuk request, parameter sebuah
 |---|---|
 | [Perintah zul](cli.md) | Semua perintah `zul`, opsinya, keluarannya, dan kode keluarnya. |
 | [MCP server](mcp.md) | Tool, resource, dan prompt MCP server Zul, serta perintah `zul mcp`. |
+| [Agent ACP](acp.md) | Enam agent Zul untuk editor, tool setiap agent, kedua engine-nya, dan perintah `zul acp`. |
 
 ## Template hexa
 

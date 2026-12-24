@@ -42,6 +42,8 @@ tracking = ["lap>=0.5.12"]
 detection = ["zul[vision,tracking]", "rfdetr>=1.11.2,<1.12"]
 # MCP server: kode dan dokumentasi Zul dibaca code assistant lewat MCP.
 mcp = ["mcp>=2.3,<3"]
+# Agent untuk editor lewat Agent Client Protocol (ACP), misalnya Zed.
+acp = ["agent-client-protocol>=1.1,<2"]
 # Evaluasi retrieval dan RAG dengan ragas. ragas 0.4.x dikunci karena adapternya
 # menambal satu impor ragas yang rusak di langchain-community 0.4.
 evaluation = [
@@ -51,7 +53,7 @@ evaluation = [
     "tqdm>=4.66",
 ]
 all = [
-    "zul[milvus,redis,converter,analysis,pdf,ocr,llm,gemini,vision,tracking,detection,mcp,evaluation]",
+    "zul[milvus,redis,converter,analysis,pdf,ocr,llm,gemini,vision,tracking,detection,mcp,acp,evaluation]",
 ]
 
 [project.scripts]
@@ -111,7 +113,7 @@ dev = [
 # tidak ikut, karena membawa torch CUDA berukuran beberapa GB. Test yang butuh
 # docling atau rfdetr dilewati di CI, dan dijalankan di komputermu.
 ci = [
-    "zul[milvus,redis,converter,analysis,pdf,llm,gemini,vision,tracking,mcp,evaluation]",
+    "zul[milvus,redis,converter,analysis,pdf,llm,gemini,vision,tracking,mcp,acp,evaluation]",
     "black>=23.0.0",
     "ruff>=0.1.0",
     "pytest>=7.0.0",

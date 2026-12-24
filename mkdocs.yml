@@ -153,6 +153,7 @@ nav:
           - Mengatur model dan API key: panduan/mengatur-llm.md
           - Menjalankan aplikasi: panduan/menjalankan-aplikasi.md
           - Menghubungkan code assistant: panduan/menghubungkan-code-assistant.md
+          - Menjalankan agent Zul di editor: panduan/menjalankan-agent-lewat-acp.md
           - Merapikan struktur proyek: panduan/merapikan-struktur-proyek.md
       - Agent:
           - Menambah tool: panduan/menambah-tool.md
@@ -207,6 +208,7 @@ nav:
       - Zul CLI:
           - Perintah zul: referensi/cli.md
           - MCP server: referensi/mcp.md
+          - Agent ACP: referensi/acp.md
       - Template hexa:
           - Struktur proyek: referensi/struktur-proyek.md
           - Environment variable: referensi/konfigurasi.md

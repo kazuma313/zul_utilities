@@ -1,6 +1,6 @@
 # Perintah zul
 
-`zul` adalah perintah baris yang ter-install bersama package Zul. Perintah ini membuat proyek baru dari template, menulis file config awal untuk helper vector database, dan menjalankan MCP server untuk code assistant.
+`zul` adalah perintah baris yang ter-install bersama package Zul. Perintah ini membuat proyek baru dari template, menulis file config awal untuk helper vector database, menjalankan MCP server untuk code assistant, dan menjalankan agent Zul untuk editor lewat ACP.
 
 Bentuk lengkap setiap perintah adalah sebagai berikut:
 
@@ -13,9 +13,15 @@ zul install redis-helper --config-name FILE --force
 zul mcp serve
 zul mcp check
 zul mcp config CLIENT --repo PATH
+zul acp list
+zul acp check AGENT
+zul acp serve AGENT --model MODEL --base-url URL --temperature ANGKA
+zul acp serve AGENT -- PERINTAH
+zul acp tools AGENT
+zul acp config AGENT --repo PATH -- PERINTAH
 ```
 
-`NAMA` adalah nama proyek, yang juga menjadi nama folder yang dibuat. `FILE` adalah nama file config yang ditulis. `CLIENT` adalah nama code assistant, dan `PATH` adalah checkout repository Zul. Semua opsi boleh dihilangkan.
+`NAMA` adalah nama proyek, yang juga menjadi nama folder yang dibuat. `FILE` adalah nama file config yang ditulis. `CLIENT` adalah nama code assistant, dan `PATH` adalah checkout repository Zul. `AGENT` adalah nama agent ACP, dan `PERINTAH` adalah perintah code assistant ACP beserta argumennya. Semua opsi boleh dihilangkan.
 
 Tabel berikut merangkum perintah yang tersedia:
 
@@ -29,8 +35,13 @@ Tabel berikut merangkum perintah yang tersedia:
 | [`zul mcp serve`](#zul-mcp) | Menjalankan MCP server Zul untuk code assistant. |
 | [`zul mcp check`](#zul-mcp) | Menguji MCP server tanpa code assistant. |
 | [`zul mcp config`](#zul-mcp) | Mencetak config MCP untuk sebuah code assistant. |
+| [`zul acp list`](#zul-acp) | Mencetak enam agent ACP dan tool-nya. |
+| [`zul acp check`](#zul-acp) | Memuat tool satu agent dan melaporkan yang gagal. |
+| [`zul acp serve`](#zul-acp) | Menjalankan agent untuk editor, dengan model API atau code assistant. |
+| [`zul acp tools`](#zul-acp) | Menjalankan MCP server berisi tool satu agent. |
+| [`zul acp config`](#zul-acp) | Mencetak config agent untuk Zed. |
 
-Perintah `zul` didaftarkan oleh `[project.scripts]` di `pyproject.toml` sebagai `zul = "zul.cli:app"`. Kelompok perintah `build` ada di `framework/src/zul/commands/build.py`, kelompok `install` ada di `framework/src/zul/commands/install.py`, dan kelompok `mcp` ada di `framework/src/zul/commands/mcp.py`.
+Perintah `zul` didaftarkan oleh `[project.scripts]` di `pyproject.toml` sebagai `zul = "zul.cli:app"`. Kelompok perintah `build` ada di `framework/src/zul/commands/build.py`, kelompok `install` ada di `framework/src/zul/commands/install.py`, kelompok `mcp` ada di `framework/src/zul/commands/mcp.py`, dan kelompok `acp` ada di `framework/src/zul/commands/acp.py`.
 
 ## Opsi global
 
@@ -41,7 +52,7 @@ Opsi berikut berlaku pada perintah `zul` itu sendiri:
 | `--version` | `-V` | Mencetak versi, lalu keluar dengan kode `0`. |
 | `--help` | Tidak ada | Menampilkan bantuan. Opsi ini tersedia di `zul`, di setiap kelompok perintah, dan di setiap subperintah. |
 
-`zul`, `zul build`, `zul install`, dan `zul mcp` yang dijalankan tanpa subperintah menampilkan layar bantuan masing-masing. Opsi pelengkap otomatis shell bawaan Typer (`--install-completion`) dimatikan.
+`zul`, `zul build`, `zul install`, `zul mcp`, dan `zul acp` yang dijalankan tanpa subperintah menampilkan layar bantuan masing-masing. Opsi pelengkap otomatis shell bawaan Typer (`--install-completion`) dimatikan.
 
 Keluaran `zul --version` berbentuk seperti ini:
 
@@ -213,6 +224,10 @@ Format file, pertanyaan saat file sudah ada, pesan, dan kode keluar sama dengan 
 
 Menjalankan, menguji, dan mencetak config MCP server Zul. `zul mcp serve` dan `zul mcp check` butuh extra `mcp`. Opsi, keluaran, dan kode keluar ketiga subperintah ada di [MCP server](mcp.md#perintah).
 
+## `zul acp`
+
+Menjalankan enam agent Zul untuk editor lewat Agent Client Protocol, dengan model lewat API atau dengan code assistant. `zul acp serve` butuh extra `acp`, ditambah `llm` untuk model API atau `mcp` untuk code assistant. Opsi, keluaran, dan kode keluar kelima subperintah ada di [Agent ACP](acp.md#perintah).
+
 ## Nama lama bergaris bawah
 
 Kedua perintah `install` terdaftar dengan dua nama. Nama bertanda hubung adalah nama resminya. Nama bergaris bawah adalah nama lama yang tetap diterima, tetapi tidak ditampilkan di layar bantuan.
@@ -233,7 +248,8 @@ Tabel berikut merangkum kode keluar semua perintah:
 | `0` | Berhasil, atau kamu membatalkan di pertanyaan konfirmasi. | Semua perintah |
 | `1` | Nama proyek kosong, atau folder proyek sudah ada. | `zul build hexa` |
 | `1` | Extra `mcp` belum ter-install, atau panggilan contoh `search_docs` gagal. | `zul mcp serve`, `zul mcp check` |
-| `2` | Kesalahan pemakaian: perintah atau opsi tidak dikenal, ekstensi `--config-name` tidak didukung, atau client `zul mcp config` tidak dikenal. | Semua perintah |
+| `1` | Extra untuk agent belum ter-install, atau ada tool agent yang gagal dimuat. | `zul acp serve`, `zul acp tools`, `zul acp check` |
+| `2` | Kesalahan pemakaian: perintah atau opsi tidak dikenal, ekstensi `--config-name` tidak didukung, client `zul mcp config` tidak dikenal, nama agent tidak dikenal, atau `zul acp serve` tanpa model dan tanpa perintah code assistant. | Semua perintah |
 
 ## Pesan error
 
@@ -316,3 +332,4 @@ Mengembalikan versi Zul yang ter-install sebagai `str`, atau `"unknown"` jika me
 - [Referensi: MilvusHelper](milvus.md)
 - [Referensi: RedisHelper dan RedisVectorDB](redis.md)
 - [Referensi: MCP server](mcp.md)
+- [Referensi: Agent ACP](acp.md)

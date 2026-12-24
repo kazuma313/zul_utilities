@@ -29,12 +29,17 @@ PROJECT = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
 #
 
 CORE_MODULES = [
+    "zul.__main__",
     "zul.adapters.yaml",
+    "zul.agents.catalog",
+    "zul.agents.runner",
+    "zul.agents.tools",
     "zul.assistant.comment_style",
     "zul.assistant.knowledge",
     "zul.assistant.layout",
     "zul.assistant.prompts",
     "zul.cli",
+    "zul.commands.acp",
     "zul.commands.build",
     "zul.commands.install",
     "zul.commands.mcp",
@@ -141,6 +146,7 @@ EXTRA_MODULES = {
         "zul.assistant.__main__",
         "zul.assistant.server",
     ],
+    "acp": ["zul.adapters.acp"],
 }
 
 # --------------------------------------------------------------------------
