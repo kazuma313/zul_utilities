@@ -157,11 +157,14 @@ def serve(
         )
         raise typer.Exit(2)
     acp_adapter = _adapter("acp")
+    tools.limit_programs_to_path()
     if assistant:
+        # Code assistant menjalankan server tool di folder proyek. Opsi
+        # -P membuat Python tidak mengimpor modul dari folder itu.
         tools_server = {
             "name": f"zul-{agent.name}",
             "command": sys.executable,
-            "args": ["-m", "zul", "acp", "tools", agent.name],
+            "args": ["-P", "-m", "zul", "acp", "tools", agent.name],
         }
         instructions = RELAY_NOTE.format(
             instructions=agent.instructions, name=agent.name
@@ -207,6 +210,7 @@ def tools_server(agent: catalog.Agent) -> object:
 def serve_tools(name: str = typer.Argument(..., help="Nama agent, misalnya riset")):
     """Jalankan MCP server berisi tool satu agent (dipanggil oleh code assistant)."""
     server = tools_server(_agent(name))
+    tools.limit_programs_to_path()
     _adapter("mcp").run_stdio(server)
 
 

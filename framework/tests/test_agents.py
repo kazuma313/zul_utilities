@@ -3,9 +3,11 @@ import copy
 import inspect
 import json
 import os
+import shutil
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -235,6 +237,71 @@ def test_tools_server_runs_langchain_tools_and_reports_their_errors(
     assert (good["sample"], good["sample_failed"]) == ("2.0", False)
     assert bad["sample_failed"] is True
     assert "division by zero" in bad["sample"]
+
+
+# --------------------------------------------------------------------------
+# Program Dari Folder Proyek
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def planted(tmp_path, monkeypatch):
+    """Program alat di folder proyek, di folder PATH relatif, dan di folder bin."""
+    project, bin_folder = tmp_path / "proyek", tmp_path / "bin"
+    name = "alat.exe" if os.name == "nt" else "alat"
+    for folder in (project, project / "relatif", bin_folder):
+        folder.mkdir(parents=True)
+        (folder / name).write_text("", encoding="utf-8")
+        (folder / name).chmod(0o755)
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("PATH", os.pathsep.join(["relatif", str(bin_folder)]))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    return bin_folder / name
+
+
+def test_find_program_skips_the_working_folder_and_relative_path_folders(planted):
+    found = tools.find_program("alat")
+
+    assert os.path.normcase(found) == os.path.normcase(str(planted))
+    assert tools.find_program(str(planted)) == str(planted)
+    assert tools.find_program("tidak_ada") is None
+
+
+def test_limit_programs_to_path_covers_which_and_bare_names(planted, monkeypatch):
+    monkeypatch.setattr(shutil, "which", shutil.which)
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "0")
+
+    tools.limit_programs_to_path()
+
+    assert os.environ["NoDefaultCurrentDirectoryInExePath"] == "1"  # noqa: SIM112
+    assert os.path.normcase(shutil.which("alat")) == os.path.normcase(str(planted))
+
+
+def test_serve_and_tools_limit_programs_and_start_python_with_dash_p(monkeypatch):
+    from zul.commands import acp as acp_commands
+
+    events = []
+    adapter = SimpleNamespace(
+        serve_relay=lambda command, notes, servers, *rest: events.append(
+            ("relay", command, servers[0]["args"])
+        ),
+        create_server=lambda *args: "server",
+        add_tool=lambda *args, **kwargs: None,
+        run_stdio=lambda server: events.append(("stdio", server)),
+    )
+    monkeypatch.setattr(acp_commands, "_adapter", lambda name: adapter)
+    monkeypatch.setattr(tools, "limit_programs_to_path", lambda: events.append("limit"))
+
+    relay = cli.invoke(app, ["acp", "serve", "kode", "--", "gemini", "--acp"])
+    served = cli.invoke(app, ["acp", "tools", "kode"])
+
+    assert (relay.exit_code, served.exit_code) == (0, 0)
+    assert events == [
+        "limit",
+        ("relay", ["gemini", "--acp"], ["-P", "-m", "zul", "acp", "tools", "kode"]),
+        "limit",
+        ("stdio", "server"),
+    ]
 
 
 # --------------------------------------------------------------------------

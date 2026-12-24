@@ -15,6 +15,7 @@ Cara pakai:
     tool.name, tool.kind, tool.description
     text = await tools.call(tool, {"expression": "2 + 2"})    # selalu teks
     fn = tools.as_function(tool)       # fungsi biasa untuk MCP server
+    tools.limit_programs_to_path()     # sebelum tool berjalan di folder proyek
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from __future__ import annotations
 import asyncio
 import importlib
 import inspect
+import os
+import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -141,3 +144,52 @@ def as_function(tool: Tool) -> Callable[..., Any]:
     run.__doc__ = tool.description
     run.__signature__ = signature.replace(parameters=parameters, return_annotation=str)
     return run
+
+
+# --------------------------------------------------------------------------
+# Program Yang Dijalankan Tool
+# --------------------------------------------------------------------------
+#
+# Tool berjalan di folder proyek yang dibuka di editor.
+#
+# Di Windows, nama program seperti node atau ffmpeg dicari di
+# folder kerja lebih dulu, jadi proyek asing yang berisi
+# node.exe bisa menjalankan program miliknya sendiri.
+#
+# Variabel NoDefaultCurrentDirectoryInExePath menutup pencarian itu untuk
+# program yang dijalankan dengan nama saja. shutil.which di Python 3.11
+# tetap mencari di folder kerja, sehingga fungsinya juga diganti.
+#
+
+
+def find_program(
+    cmd: str, mode: int = os.F_OK | os.X_OK, path: str | None = None
+) -> str | None:
+    """Seperti shutil.which, tetapi hanya mencari di folder PATH yang absolut.
+
+    Folder kerja dan folder PATH yang relatif dilewati. Nama yang sudah
+    berisi folder, misalnya C:/Tools/node.exe, diperiksa apa adanya.
+    """
+    if os.path.dirname(cmd):
+        return cmd if os.path.isfile(cmd) and os.access(cmd, mode) else None
+    names = [cmd]
+    if os.name == "nt":
+        extensions = os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";")
+        extensions = [ext for ext in extensions if ext]
+        if not any(cmd.lower().endswith(ext.lower()) for ext in extensions):
+            names = [cmd + ext for ext in extensions]
+    folders = os.environ.get("PATH", "") if path is None else path
+    for folder in folders.split(os.pathsep):
+        if not os.path.isabs(folder):
+            continue
+        for name in names:
+            program = os.path.join(folder, name)
+            if os.path.isfile(program) and os.access(program, mode):
+                return program
+    return None
+
+
+def limit_programs_to_path() -> None:
+    """Program yang dijalankan tool di proses ini tidak diambil dari folder kerja."""
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # noqa: SIM112
+    shutil.which = find_program

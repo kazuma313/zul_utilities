@@ -30,6 +30,8 @@ Skill pool di `framework/agentic/` tidak ikut package. Agent selain `kode` hanya
 
 `zul acp serve` dan `zul acp tools` tidak mencetak apa pun ke stdout, karena stdout dipakai protokol. Selama agent berjalan, `print()` dari tool dan output program yang dijalankan tool masuk ke stderr.
 
+Tool berjalan di folder proyek yang dibuka di editor, jadi kedua perintah itu tidak mengambil program dari folder tersebut. Keduanya mengisi `NoDefaultCurrentDirectoryInExePath=1` dan mengganti `shutil.which` dengan `find_program`, yang hanya mencari di folder `PATH` yang absolut. Tanpa itu, di Windows, proyek yang berisi `node.exe` atau `ffmpeg.exe` bisa menjalankan programnya sendiri saat sebuah tool memanggil `node` atau `ffmpeg`.
+
 ### Opsi `zul acp serve`
 
 | Argumen atau opsi | Environment variable | Default | Keterangan |
@@ -243,12 +245,12 @@ Di engine code assistant, ketiga tool ini tidak ada. Code assistant memakai tool
 
 Dengan `zul acp serve NAMA -- PERINTAH`, Zul menjadi perantara antara editor dan code assistant:
 
-1. Saat editor membuat sesi, Zul menjalankan `PERINTAH` di folder kerja sesi dengan semua environment variable milik `zul acp serve`, karena code assistant membaca API key atau login-nya sendiri. Satu sesi menjalankan satu proses code assistant.
-2. Zul membuat sesi di code assistant dengan satu MCP server bernama `zul-NAMA`. Server itu dijalankan dengan `python -m zul acp tools NAMA`, memakai Python yang sama dengan `zul acp serve`.
+1. Saat editor membuat sesi, Zul menjalankan `PERINTAH` di folder kerja sesi dengan semua environment variable milik `zul acp serve`, karena code assistant membaca API key atau login-nya sendiri. Satu sesi menjalankan satu proses code assistant. Variabel itu termasuk `NoDefaultCurrentDirectoryInExePath=1`, jadi di Windows, `cmd.exe` yang dijalankan code assistant juga tidak mencari program di folder proyek. Skrip di folder proyek dijalankan dengan path-nya, misalnya `.\gradlew`.
+2. Zul membuat sesi di code assistant dengan satu MCP server bernama `zul-NAMA`. Server itu dijalankan dengan `python -P -m zul acp tools NAMA`, memakai Python yang sama dengan `zul acp serve`. Opsi `-P` membuat Python tidak mengimpor modul dari folder kerja sesi, misalnya folder `zul/` milik proyek.
 3. Prompt pertama di setiap sesi diawali instruksi agent, ditambah kalimat bahwa tool Zul ada di MCP server `zul-NAMA` dan bahwa code assistant memakai tool file miliknya sendiri.
 4. Teks jawaban, tool call, dan permintaan izin dari code assistant diteruskan ke editor tanpa diubah. Pembatalan dari editor diteruskan ke code assistant.
 
-Jika `PERINTAH` tidak ditemukan, sesi gagal dibuat dengan pesan `Perintah 'NAMA' tidak ada di PATH.`
+`PERINTAH` dicari dengan `find_program`, jadi hanya di folder `PATH` yang absolut. Jika tidak ditemukan, sesi gagal dibuat dengan pesan `Perintah 'NAMA' tidak ada di PATH.`
 
 Di MCP server `zul-NAMA`, tool yang tidak meminta izin di engine API ditandai `readOnlyHint`. Exception dari tool dikembalikan sebagai hasil tool dengan `isError`, seperti di [MCP server](mcp.md#jawaban-galat).
 
@@ -265,6 +267,8 @@ Modul berikut bisa dipakai langsung dari Python, misalnya untuk membuat agent AC
 | `load(agent)` | `zul.agents.tools` | Memuat tool agent. Mengembalikan daftar `Tool` yang siap dan daftar alasan tool yang gagal. |
 | `call(tool, arguments)` | `zul.agents.tools` | Coroutine yang menjalankan tool dengan dict argumen dan mengembalikan hasilnya sebagai teks. |
 | `as_function(tool)` | `zul.agents.tools` | Fungsi dengan signature argumen tool, untuk didaftarkan ke MCP server. |
+| `find_program(cmd, mode, path)` | `zul.agents.tools` | Seperti `shutil.which`, tetapi hanya mencari di folder `PATH` yang absolut, tanpa folder kerja. Mengembalikan path program atau `None`. |
+| `limit_programs_to_path()` | `zul.agents.tools` | Mengisi `NoDefaultCurrentDirectoryInExePath=1` dan mengganti `shutil.which` dengan `find_program` untuk seluruh proses. Dipanggil `zul acp serve` dan `zul acp tools` sebelum tool berjalan. |
 | `ApiAgent(agent, loaded, turn)` | `zul.agents.runner` | Handler engine API untuk `serve`. `turn` adalah coroutine satu giliran model, misalnya `stream_turn` dengan model yang sudah diisi. |
 | `serve(handler, name, title, version)` | `zul.adapters.acp` | Menjalankan handler sebagai agent ACP lewat stdin dan stdout. |
 | `serve_relay(command, instructions, mcp_servers, name, title, version)` | `zul.adapters.acp` | Menjalankan perantara ke agent ACP lain. |

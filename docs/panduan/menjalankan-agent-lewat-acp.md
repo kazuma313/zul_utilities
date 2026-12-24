@@ -139,6 +139,8 @@ Folder kerja sebuah thread adalah folder proyek yang dibuka di Zed. Tool yang me
 
 Di engine API, hasil tool yang menulis file, misalnya laporan dan grafik, disimpan di folder kerja itu. `list_files`, `read_file`, dan `write_file` menolak path di luar folder kerja.
 
+Program yang dijalankan tool, misalnya `node` dan `ffmpeg`, diambil dari folder di `PATH`, tidak dari folder proyek. Jadi file `node.exe` di dalam proyek tidak ikut berjalan.
+
 ## Batasan
 
 - Riwayat percakapan engine API hanya disimpan di memori. Riwayat itu hilang saat Zed menghentikan agent.
