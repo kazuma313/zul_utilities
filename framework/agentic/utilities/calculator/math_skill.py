@@ -5,18 +5,58 @@ from langchain_core.tools import tool
 
 logger = logging.getLogger(__name__)
 
+# parse_expr runs eval() on the text. With its default namespace, which
+# holds Python's builtins, an expression such as __import__('os')
+# runs as Python code. The parser therefore sees only these
+# sympy names; any other name becomes a plain symbol.
+_SYMPY_NAMES = (
+    # Built by the parser's own transformations.
+    "Symbol", "Integer", "Float", "Rational", "Function", "factorial", "factorial2",
+    # Constants and functions an expression may use.
+    "I", "E", "pi", "oo", "sqrt", "cbrt", "root", "exp", "log", "ln",
+    "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "atan2",
+    "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+    "floor", "ceiling", "binomial", "gcd", "lcm", "Abs", "Max", "Min", "Mod",
+)
+# The characters a math expression may use. Quotes, underscores
+# and brackets are left out, because code that escapes the
+# parser needs strings, __dunder__ names or indexing.
+_MATH_CHARACTERS = re.compile(r"[0-9A-Za-z\s+\-*/^().,=%!<>]*")
+# A dot followed by a name is attribute access,
+# as in (1).real; a decimal point is not.
+_ATTRIBUTE = re.compile(r"\.\s*[A-Za-z]")
+
+
+def _is_plain_math(expression: str) -> bool:
+    """True when the text holds only numbers, names, operators and parentheses."""
+    return bool(_MATH_CHARACTERS.fullmatch(expression)) and not _ATTRIBUTE.search(expression)
+
+
+def _namespace(sp) -> dict:
+    """A fresh namespace for parse_expr: the math names above and no builtins."""
+    names = {name: getattr(sp, name) for name in _SYMPY_NAMES}
+    return {"__builtins__": {}, **names, "abs": sp.Abs, "max": sp.Max, "min": sp.Min}
+
 
 def _try_sympy(expression: str) -> str | None:
-    """Attempt symbolic evaluation with sympy. Returns None on failure."""
+    """Attempt symbolic evaluation with sympy. Returns None on failure or on text that is not plain math."""
+    if not _is_plain_math(expression):
+        return None
     try:
         import sympy as sp
         from sympy.parsing.sympy_parser import (
+            convert_xor,
             parse_expr,
             standard_transformations,
             implicit_multiplication_application,
         )
 
-        transformations = standard_transformations + (implicit_multiplication_application,)
+        # convert_xor reads ^ as a power, as in
+        # x^2; Python alone reads ^ as XOR.
+        transformations = standard_transformations + (implicit_multiplication_application, convert_xor)
+
+        def parse(text: str):
+            return parse_expr(text, global_dict=_namespace(sp), transformations=transformations)
 
         solve_match = re.match(
             r"^(?:solve\s+)?(.+?)\s*=\s*(.+)$", expression, re.IGNORECASE
@@ -24,8 +64,8 @@ def _try_sympy(expression: str) -> str | None:
         if solve_match:
             lhs_str = solve_match.group(1).strip()
             rhs_str = solve_match.group(2).strip()
-            lhs = parse_expr(lhs_str, transformations=transformations)
-            rhs = parse_expr(rhs_str, transformations=transformations)
+            lhs = parse(lhs_str)
+            rhs = parse(rhs_str)
             symbols = list((lhs - rhs).free_symbols)
             if symbols:
                 solutions = sp.solve(lhs - rhs, symbols[0])
@@ -33,7 +73,7 @@ def _try_sympy(expression: str) -> str | None:
             else:
                 return str(sp.simplify(lhs - rhs) == 0)
 
-        result = parse_expr(expression, transformations=transformations)
+        result = parse(expression)
         simplified = sp.simplify(result)
         if simplified.is_number:
             evaluated = float(simplified)
