@@ -5,20 +5,24 @@ Data diambil dari endpoint chart publik Yahoo Finance, tanpa API key. Tidak ada 
 bahasa yang dipakai: semua angka dan pembacaannya dihitung di sini, dan log mencetak satu
 baris ringkasan per instrumen.
 
-Dua perintah:
+Tiga perintah:
     now       harga terakhir dan pergerakannya: perubahan, SMA 20/50/200, RSI 14, rentang 52 minggu
     history   candle historis, disimpan sebagai CSV
+    move      berapa aset tujuan yang didapat dari sejumlah aset asal, dengan harga dan kurs terakhir
 
 Pemakaian:
     python market_price.py now gold/idr gold/usd spx ihsg idx:BBCA idx:BMRI
     python market_price.py now bbca bmri --market idx -o snapshots
     python market_price.py history gold/idr spx -r 5y -i 1wk -o prices
     python market_price.py history idx:BBCA --start 2026-01-01 --end 2026-10-27
+    python market_price.py move 10 gold/idr idx:BBCA --fee 1
+    python market_price.py move 50000000 cash:IDR gold/idr
 
 Input yang dikenali:
     alias          gold/usd, gold/idr, gold/idr-oz, spx, ihsg, usd/idr
     saham BEI      idx:BBCA (menjadi BBCA.JK); atau bbca dengan --market idx
     simbol Yahoo   AAPL, ^GSPC, BBCA.JK, GC=F, USDIDR=X
+    uang tunai     cash:IDR, cash:USD (hanya untuk move)
 
 Emas diambil dari futures COMEX bulan terdekat (GC=F), bukan harga spot. Harga emas rupiah
 dihitung: harga emas (USD per troy ounce) x kurs USD/IDR, lalu dibagi 31,1035 gram per
@@ -34,6 +38,7 @@ import argparse
 import bisect
 import json
 import logging
+import math
 import os
 import re
 import sys
@@ -67,6 +72,8 @@ VALID_RANGES = ("1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd",
 VALID_INTERVALS = ("1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "5d", "1wk", "1mo", "3mo")
 INTRADAY_INTERVALS = frozenset(("1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h"))
 GRAMS_PER_TROY_OUNCE = 31.1034768
+MOVE_RANGE = "1mo"  # move: harga dan kurs terakhir; sebulan cukup untuk melewati libur bursa
+IDX_LOT = 100  # saham BEI dibeli per lot berisi 100 saham
 
 # Host dicoba berurutan; keduanya melayani data chart yang sama.
 API_HOSTS = ("https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com")
@@ -145,6 +152,56 @@ class Snapshot:
     volume_ratio: Optional[float]
 
 
+@dataclass(frozen=True)
+class Quote:
+    """Harga terakhir satu satuan aset, dalam mata uangnya."""
+
+    key: str  # input yang dikenali: gold/idr, idx:BBCA, cash:IDR, ...
+    name: str
+    unit: str  # satuan yang dimiliki: gram, troy ounce, saham, unit, atau kode mata uang
+    currency: str
+    price: float  # harga satu unit; 1 untuk uang tunai
+    decimals: int
+    updated: Optional[datetime]  # None untuk uang tunai
+    symbol: str = ""  # simbol sumber; kosong untuk uang tunai
+    detail: str = ""  # simbol dan kontrak sumber, seperti Series.detail
+
+    @property
+    def is_cash(self) -> bool:
+        return self.key.startswith(CASH_PREFIX)
+
+
+@dataclass(frozen=True)
+class Move:
+    quantity: float  # jumlah aset asal, dalam source.unit
+    source: Quote
+    target: Quote
+    rate: float  # 1 mata uang asal = rate mata uang tujuan
+    rate_symbols: tuple  # simbol kurs yang dipakai; kosong bila mata uangnya sama
+    rate_updated: Optional[datetime]
+    fee_percent: float
+    fetched_at: datetime
+
+    @property
+    def value(self) -> float:
+        """Nilai aset asal, dalam mata uang asal."""
+        return self.quantity * self.source.price
+
+    @property
+    def converted(self) -> float:
+        """Nilai itu dalam mata uang tujuan, sebelum biaya."""
+        return self.value * self.rate
+
+    @property
+    def fee(self) -> float:
+        return self.converted * self.fee_percent / 100
+
+    @property
+    def received(self) -> float:
+        """Jumlah aset tujuan yang didapat setelah biaya."""
+        return (self.converted - self.fee) / self.target.price
+
+
 # --------------------------------------------------------------------------- #
 # Instrumen: alias, saham BEI, dan simbol Yahoo
 # --------------------------------------------------------------------------- #
@@ -173,6 +230,8 @@ _IDX_CODE = re.compile(r"^[A-Za-z0-9]{2,8}$")
 IDX_PREFIXES = ("idx:", "id:")
 IDX_SUFFIX = ".JK"
 MARKETS = ("idx",)
+CASH_PREFIX = "cash:"
+_CURRENCY = re.compile(r"[A-Z]{3}")
 
 
 def resolve_instrument(text: str, market: Optional[str] = None) -> Instrument:
@@ -743,6 +802,220 @@ def history_dict(series: Series, range_label: str) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# Pindah aset: sejumlah aset asal -> berapa aset tujuan
+# --------------------------------------------------------------------------- #
+MOVE_NOTE = (
+    "Harga di atas adalah harga bursa atau harga internasional terakhir, bukan harga jual atau beli di "
+    "toko emas atau broker. Spread, biaya broker, dan pajak tidak dihitung, kecuali yang dimasukkan sebagai "
+    "biaya. Hitungan ini bukan saran membeli atau menjual."
+)
+
+
+def money_decimals(currency: str) -> int:
+    """Rupiah tanpa desimal, mata uang lain dua desimal."""
+    return 0 if currency == "IDR" else 2
+
+
+def check_move(quantity: float, fee_percent: float) -> None:
+    if not math.isfinite(quantity) or quantity <= 0:
+        raise MarketPriceError(f"Jumlah aset asal harus angka lebih dari 0, bukan {quantity:g}")
+    if not math.isfinite(fee_percent) or not 0 <= fee_percent < 100:
+        raise MarketPriceError(f"Biaya harus persen dari 0 sampai di bawah 100, bukan {fee_percent:g}")
+
+
+def resolve_asset(text: str, market: Optional[str] = None) -> Instrument:
+    """Seperti resolve_instrument, ditambah uang tunai (cash:IDR). Indeks ditolak karena tidak bisa dimiliki."""
+    raw = text.strip()
+    if raw.lower().startswith(CASH_PREFIX):
+        code = raw[len(CASH_PREFIX):].upper()
+        if not _CURRENCY.fullmatch(code):
+            raise MarketPriceError(f"Uang tunai ditulis cash: dan kode mata uang tiga huruf, mis. cash:IDR, bukan {text}")
+        return Instrument(f"{CASH_PREFIX}{code}", code, f"Uang tunai {code}", code)
+    instrument = resolve_instrument(raw, market)
+    if instrument.symbol.startswith("^"):
+        raise MarketPriceError(
+            f"{text} adalah indeks dan tidak bisa dimiliki langsung. "
+            "Pakai simbol reksa dana indeks atau ETF yang mengikutinya."
+        )
+    return instrument
+
+
+def quote_asset(instrument: Instrument, cache: Optional[dict] = None) -> Quote:
+    """Harga terakhir satu satuan aset. Uang tunai berharga 1 dalam mata uangnya, tanpa permintaan jaringan."""
+    if instrument.key.startswith(CASH_PREFIX):
+        code = instrument.symbol
+        return Quote(instrument.key, instrument.name, code, code, 1.0, money_decimals(code), None)
+    series = fetch_series(instrument, "1d", MOVE_RANGE, cache=cache)
+    if not _CURRENCY.fullmatch(series.currency):
+        # Yahoo memberi harga saham London dalam GBp (pence), bukan GBP.
+        raise MarketPriceError(
+            f"{instrument.key}: harga dalam {series.currency or 'satuan yang tidak disebut'}, "
+            "bukan kode mata uang tiga huruf, jadi tidak bisa dihitung"
+        )
+    price = series.last.close
+    if price <= 0:
+        raise MarketPriceError(f"{instrument.key}: harga terakhir {price:g}, tidak bisa dipakai untuk menghitung")
+    _, per, unit = series.unit.partition(" per ")
+    if not per:
+        unit = "saham" if series.kind == "EQUITY" else "unit"
+    return Quote(
+        instrument.key, series.name, unit, series.currency, price, series.decimals, series.updated,
+        series.symbol, series.detail,
+    )
+
+
+def fx_rate(source: str, target: str, cache: Optional[dict] = None) -> tuple:
+    """Kurs 1 mata uang `source` dalam `target`, lewat USD seperti data Yahoo (USDIDR=X, USDEUR=X).
+
+    Mengembalikan (kurs, simbol yang dipakai, waktu kurs tertua); untuk mata uang yang sama (1.0, (), None).
+    """
+    rate, symbols, times = 1.0, [], []
+    if source != target:
+        for code, power in ((source, -1), (target, 1)):
+            if code == "USD":
+                continue
+            series = fetch_symbol(f"USD{code}=X", "1d", MOVE_RANGE, cache=cache)
+            if series.last.close <= 0:
+                raise MarketPriceError(f"{series.symbol}: kurs terakhir {series.last.close:g}, tidak bisa dipakai")
+            rate *= series.last.close ** power
+            symbols.append(series.symbol)
+            times.append(series.updated)
+    return rate, tuple(symbols), min(times) if times else None
+
+
+def build_move(
+    quantity: float, source: Instrument, target: Instrument, fee_percent: float = 0.0, cache: Optional[dict] = None
+) -> Move:
+    """Berapa aset `target` yang didapat dari `quantity` aset `source`, dengan harga dan kurs terakhir."""
+    check_move(quantity, fee_percent)
+    cache = {} if cache is None else cache  # gold/idr dan kursnya memakai USDIDR=X yang sama
+    source_quote = quote_asset(source, cache)
+    target_quote = quote_asset(target, cache)
+    rate, symbols, rate_updated = fx_rate(source_quote.currency, target_quote.currency, cache)
+    return Move(quantity, source_quote, target_quote, rate, symbols, rate_updated, fee_percent, datetime.now(timezone.utc))
+
+
+def idx_lots(move: Move) -> Optional[tuple]:
+    """Untuk saham BEI tujuan: (lot penuh, jumlah saham di lot itu, sisa saham). None untuk aset lain."""
+    if not move.target.symbol.endswith(IDX_SUFFIX):
+        return None
+    lots = math.floor(move.received / IDX_LOT)
+    return lots, lots * IDX_LOT, move.received - lots * IDX_LOT
+
+
+def amount(value: float) -> str:
+    """Jumlah aset tanpa nol di belakang: 4 desimal, atau 8 di bawah 1 untuk pecahan kecil seperti crypto."""
+    return f"{value:,.{4 if abs(value) >= 1 else 8}f}".rstrip("0").rstrip(".")
+
+
+def money(value: float, currency: str) -> str:
+    return f"{fmt(value, money_decimals(currency))} {currency}"
+
+
+def holding(quantity: float, quote: Quote) -> str:
+    """'10 gram GOLD/IDR', '1,410.5 saham IDX:BBCA', atau '50,000,000 IDR' untuk uang tunai."""
+    if quote.is_cash:
+        return money(quantity, quote.currency)
+    return f"{amount(quantity)} {quote.unit} {quote.key.upper()}"
+
+
+def move_summary(move: Move) -> str:
+    """Satu baris, mis. '10 gram GOLD/IDR = 11,826,356 IDR -> 1,410.5 saham IDX:BBCA (setelah biaya 1%)'."""
+    parts = [holding(move.quantity, move.source)]
+    if not move.source.is_cash:
+        parts.append(f"= {money(move.value, move.source.currency)}")
+    parts.append(f"-> {holding(move.received, move.target)}")
+    if move.fee_percent:
+        parts.append(f"(setelah biaya {move.fee_percent:g}%)")
+    return " ".join(parts)
+
+
+def _rate_text(move: Move) -> str:
+    """Kurs ditulis ke arah yang hasilnya 1 atau lebih: '1 USD = 16,000 IDR', bukan '1 IDR = 0.0000625 USD'."""
+    base, quote, rate = move.source.currency, move.target.currency, move.rate
+    if rate < 1:
+        base, quote, rate = quote, base, 1 / rate
+    return f"1 {base} = {fmt(rate, 0 if quote == 'IDR' else 4)} {quote}"
+
+
+def _price_line(label: str, quote: Quote) -> str:
+    price = fmt(quote.price, quote.decimals) if quote.price >= 1 else amount(quote.price)
+    return f"- {label}: {price} {quote.currency} per {quote.unit}, dari {quote.detail}, diperbarui {_utc(quote.updated)} UTC"
+
+
+def render_move(move: Move) -> str:
+    """Hitungan pindah aset sebagai teks: ringkasan, rinciannya, dan batas hitungan."""
+    source, target = move.source, move.target
+    lines = [f"Pindah aset: {move_summary(move)}", ""]
+    if source.is_cash:
+        lines.append(f"- Dari: {money(move.quantity, source.currency)} uang tunai")
+    else:
+        lines += [
+            f"- Dari: {amount(move.quantity)} {source.unit} {source.name}",
+            _price_line("Harga asal", source),
+            f"- Nilai: {money(move.value, source.currency)}",
+        ]
+    if move.rate_symbols:
+        lines.append(f"- Kurs: {_rate_text(move)}, dari {' dan '.join(move.rate_symbols)}, diperbarui {_utc(move.rate_updated)} UTC")
+        lines.append(f"- Nilai dalam {target.currency}: {money(move.converted, target.currency)}")
+    if move.fee_percent:
+        lines.append(f"- Biaya {move.fee_percent:g}%: {money(move.fee, target.currency)}")
+    if target.is_cash:
+        lines.append(f"- Menjadi: {money(move.received, target.currency)} uang tunai")
+    else:
+        lines += [_price_line("Harga tujuan", target), f"- Menjadi: {amount(move.received)} {target.unit} {target.name}"]
+    lots = idx_lots(move)
+    if lots is not None:
+        full, shares, rest = lots
+        lines.append(
+            f"- Per lot ({IDX_LOT} saham): {full:,} lot = {shares:,} saham, sisa {amount(rest)} saham "
+            f"senilai {money(rest * target.price, target.currency)}"
+        )
+    lines += [f"- Sumber: {SOURCE_NAME}, diambil {_utc(move.fetched_at)} UTC", "", MOVE_NOTE]
+    return "\n".join(lines)
+
+
+def _iso(moment: Optional[datetime]) -> Optional[str]:
+    return None if moment is None else moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _quote_dict(quote: Quote, quantity: float) -> dict:
+    return {
+        "asset": quote.key,
+        "name": quote.name,
+        "quantity": round(quantity, 8),
+        "unit": quote.unit,
+        "currency": quote.currency,
+        "price": round(quote.price, 6),
+        "price_updated": _iso(quote.updated),
+        "symbol": quote.symbol,
+    }
+
+
+def move_dict(move: Move) -> dict:
+    """Hitungan pindah aset sebagai dict biasa (bisa langsung di-json.dumps), untuk dipakai dari kode."""
+    lots = idx_lots(move)
+    return {
+        "from": _quote_dict(move.source, move.quantity),
+        "to": _quote_dict(move.target, move.received),
+        "value": round(move.value, 6),
+        "rate": move.rate,
+        "rate_symbols": list(move.rate_symbols),
+        "rate_updated": _iso(move.rate_updated),
+        "value_in_target_currency": round(move.converted, 6),
+        "fee_percent": move.fee_percent,
+        "fee": round(move.fee, 6),
+        "lots": None if lots is None else {
+            "lot_size": IDX_LOT, "lots": lots[0], "shares": lots[1], "leftover_shares": round(lots[2], 8)
+        },
+        "source": SOURCE_NAME,
+        "fetched_at": _iso(move.fetched_at),
+        "summary": move_summary(move),
+        "document": render_move(move),
+    }
+
+
+# --------------------------------------------------------------------------- #
 # I/O file & CLI
 # --------------------------------------------------------------------------- #
 def write_atomic(path: Path, content: str) -> None:
@@ -773,14 +1046,37 @@ def run_history(
     return path, series
 
 
+def run_move(args: argparse.Namespace) -> int:
+    try:  # input yang salah ditolak sebelum ada permintaan jaringan
+        check_move(args.quantity, args.fee)
+        source = resolve_asset(args.source, args.market)
+        target = resolve_asset(args.target, args.market)
+    except MarketPriceError as error:
+        log.error("%s", error)
+        return 2
+    try:
+        move = build_move(args.quantity, source, target, args.fee)
+    except MarketPriceError as error:
+        log.error("GAGAL %s -> %s: %s", args.source, args.target, error)
+        return 1
+    log.info("OK    %s", move_summary(move))
+    for line in render_move(move).splitlines()[2:]:
+        if line:
+            log.info("      %s", line)
+    return 0
+
+
 def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Harga historis dan pergerakan harga terkini: emas, indeks, saham, kurs.")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def common(sub: argparse.ArgumentParser) -> None:
-        sub.add_argument("inputs", nargs="+", help="alias (gold/idr, spx), idx:KODE, atau simbol Yahoo")
+    def options(sub: argparse.ArgumentParser) -> None:
         sub.add_argument("-m", "--market", choices=MARKETS, help="baca nama tanpa tanda baca sebagai saham di pasar ini (idx = BEI)")
         sub.add_argument("-v", "--verbose", action="store_true")
+
+    def common(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("inputs", nargs="+", help="alias (gold/idr, spx), idx:KODE, atau simbol Yahoo")
+        options(sub)
 
     now = commands.add_parser("now", help="harga terakhir dan pergerakannya")
     common(now)
@@ -793,12 +1089,24 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     history.add_argument("-i", "--interval", default=DEFAULT_INTERVAL, choices=VALID_INTERVALS, help=f"interval candle (default: {DEFAULT_INTERVAL})")
     history.add_argument("--start", help="tanggal awal YYYY-MM-DD; menggantikan --range")
     history.add_argument("--end", help="tanggal akhir YYYY-MM-DD, ikut dihitung (default: sekarang)")
+
+    move = commands.add_parser("move", help="berapa aset tujuan yang didapat dari sejumlah aset asal")
+    move.add_argument(
+        "quantity", type=float,
+        help="jumlah aset asal dalam satuannya: gram (gold/idr), troy ounce (gold/usd), saham (idx:KODE), uang (cash:IDR)",
+    )
+    move.add_argument("source", help="aset asal: alias, idx:KODE, simbol Yahoo, atau cash:KODE untuk uang tunai")
+    move.add_argument("target", help="aset tujuan, ditulis dengan cara yang sama")
+    move.add_argument("--fee", type=float, default=0.0, help="biaya dan spread dalam persen dari nilai yang dipindah (default: 0)")
+    options(move)
     return parser.parse_args(argv)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(message)s")
+    if args.command == "move":
+        return run_move(args)
     items = list(dict.fromkeys(item.strip() for item in args.inputs if item.strip()))
     if not items:
         log.error("Tidak ada instrumen untuk diproses")

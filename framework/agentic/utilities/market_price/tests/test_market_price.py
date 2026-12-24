@@ -536,6 +536,123 @@ def test_the_history_dict_has_the_candles_and_the_csv_text(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# Moving one asset into another
+# ---------------------------------------------------------------------------
+
+# The fake gold's last close, 2299 dollars an ounce,
+# in rupiah per gram at 16,000 rupiah a dollar.
+GOLD_IDR_GRAM = 2299 * 16000 / mp.GRAMS_PER_TROY_OUNCE
+
+
+def build_move(quantity, source, target, fee_percent=0.0):
+    return mp.build_move(quantity, mp.resolve_asset(source), mp.resolve_asset(target), fee_percent)
+
+
+def test_gold_in_rupiah_moves_into_a_jakarta_stock_after_the_fee_in_whole_lots(monkeypatch):
+    monkeypatch.setattr(mp, "fetch_json", fake_api())
+
+    move = build_move(10, "gold/idr", "idx:BBCA", fee_percent=1)
+
+    assert move.value == pytest.approx(10 * GOLD_IDR_GRAM)
+    assert (move.rate, move.rate_symbols, move.rate_updated) == (1.0, (), None)
+    assert move.fee == pytest.approx(move.value / 100)
+    assert move.received == pytest.approx(move.value * 0.99 / 8299)
+    assert mp.idx_lots(move)[:2] == (14, 1400)
+    assert mp.move_summary(move) == "10 gram GOLD/IDR = 11,826,331 IDR -> 1,410.7805 saham IDX:BBCA (setelah biaya 1%)"
+
+
+def test_cash_needs_no_request_and_one_rate_request_serves_both_gold_and_the_exchange(monkeypatch):
+    calls = []
+    monkeypatch.setattr(mp, "fetch_json", fake_api(calls=calls))
+
+    rupiah = build_move(50_000_000, "cash:IDR", "gold/idr")
+    dollars = build_move(1, "gold/idr", "cash:usd")
+
+    assert rupiah.source.price == 1.0 and rupiah.received == pytest.approx(50_000_000 / GOLD_IDR_GRAM)
+    assert dollars.rate == pytest.approx(1 / 16000) and dollars.rate_symbols == ("USDIDR=X",)
+    assert dollars.received == pytest.approx(2299 / mp.GRAMS_PER_TROY_OUNCE)
+    assert [symbol for symbol, _ in calls] == ["GC=F", "USDIDR=X", "GC=F", "USDIDR=X"]
+    assert {(params["range"], params["interval"]) for _, params in calls} == {("1mo", "1d")}
+
+
+def test_two_currencies_other_than_the_dollar_meet_through_their_dollar_rates(monkeypatch):
+    monkeypatch.setitem(MARKET, "USDEUR=X", lambda: payload("USDEUR=X", [0.8] * 300, currency="EUR", kind="CURRENCY"))
+    monkeypatch.setattr(mp, "fetch_json", fake_api())
+
+    move = build_move(1000, "cash:EUR", "idx:BBCA")
+
+    assert move.rate == pytest.approx(16000 / 0.8)
+    assert move.rate_symbols == ("USDEUR=X", "USDIDR=X")
+    assert move.received == pytest.approx(1000 * 20000 / 8299)
+    assert mp._rate_text(move) == "1 EUR = 20,000 IDR"
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [("spx", "indeks"), ("^JKSE", "indeks"), ("cash:rupiah", "tiga huruf"), ("cash:", "tiga huruf")],
+)
+def test_an_index_or_badly_written_cash_is_refused_before_any_request(text, reason):
+    with pytest.raises(mp.MarketPriceError, match=reason):
+        mp.resolve_asset(text)
+
+
+@pytest.mark.parametrize(("quantity", "fee"), [(0, 0), (-5, 0), (float("nan"), 0), (float("inf"), 0), (1, -1), (1, 100)])
+def test_a_quantity_not_above_zero_or_a_fee_outside_zero_to_a_hundred_is_refused(quantity, fee):
+    with pytest.raises(mp.MarketPriceError):
+        mp.check_move(quantity, fee)
+
+
+def test_a_price_in_pence_is_refused_instead_of_read_as_pounds(monkeypatch):
+    monkeypatch.setitem(MARKET, "VOD.L", lambda: payload("VOD.L", rising(30, 70.0), currency="GBp", kind="EQUITY"))
+    monkeypatch.setattr(mp, "fetch_json", fake_api())
+
+    with pytest.raises(mp.MarketPriceError, match="GBp"):
+        build_move(100, "VOD.L", "cash:IDR")
+
+
+def test_units_come_from_the_price_unit_or_the_kind_and_small_amounts_keep_eight_decimals(monkeypatch):
+    monkeypatch.setitem(MARKET, "AAPL", lambda: payload("AAPL", rising(30, 200.0), kind="EQUITY"))
+    monkeypatch.setitem(MARKET, "BTC-USD", lambda: payload("BTC-USD", rising(30, 90_000.0), kind="CRYPTOCURRENCY"))
+    monkeypatch.setattr(mp, "fetch_json", fake_api())
+
+    move = build_move(3, "AAPL", "BTC-USD")
+
+    assert (move.source.unit, move.target.unit) == ("saham", "unit")
+    assert build_move(1, "gold/usd", "cash:USD").source.unit == "troy ounce"
+    assert mp.amount(move.received) == f"{3 * 229 / 90_029:.8f}".rstrip("0")
+    assert (mp.amount(1410.78049), mp.amount(10.0), mp.amount(0.5)) == ("1,410.7805", "10", "0.5")
+
+
+def test_the_move_document_shows_each_step_and_says_it_is_no_advice(monkeypatch):
+    monkeypatch.setattr(mp, "fetch_json", fake_api())
+
+    text = mp.render_move(build_move(2, "gold/usd", "cash:IDR", fee_percent=0.5))
+
+    assert text.splitlines()[0] == "Pindah aset: 2 troy ounce GOLD/USD = 4,598.00 USD -> 73,200,160 IDR (setelah biaya 0.5%)"
+    for line in (
+        "- Harga asal: 2,299.00 USD per troy ounce, dari GC=F (Gold Dec 26), diperbarui",
+        "- Kurs: 1 USD = 16,000 IDR, dari USDIDR=X, diperbarui",
+        "- Nilai dalam IDR: 73,568,000 IDR",
+        "- Biaya 0.5%: 367,840 IDR",
+        "- Menjadi: 73,200,160 IDR uang tunai",
+    ):
+        assert line in text
+    assert text.endswith(mp.MOVE_NOTE) and "bukan saran membeli atau menjual" in text
+
+
+def test_the_move_dict_can_be_dumped_as_json_and_has_lots_only_for_a_jakarta_stock(monkeypatch):
+    monkeypatch.setattr(mp, "fetch_json", fake_api())
+
+    record = mp.move_dict(build_move(10, "gold/idr", "idx:BBCA"))
+
+    json.dumps(record)
+    assert (record["from"]["asset"], record["from"]["unit"], record["to"]["symbol"]) == ("gold/idr", "gram", "BBCA.JK")
+    leftover = pytest.approx(10 * GOLD_IDR_GRAM / 8299 - 1400, abs=1e-6)
+    assert record["lots"] == {"lot_size": 100, "lots": 14, "shares": 1400, "leftover_shares": leftover}
+    assert mp.move_dict(build_move(1, "cash:USD", "gold/usd"))["lots"] is None
+
+
+# ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
 
@@ -592,6 +709,25 @@ def test_history_writes_one_csv_per_instrument_named_by_interval_and_range(offli
 def test_history_with_dates_names_the_file_by_the_dates(offline, tmp_path):
     assert mp.main(["history", "idx:BBCA", "--start", "2026-01-01", "--end", "2026-02-01", "-o", str(tmp_path)]) == 0
     assert [p.name for p in tmp_path.iterdir()] == ["idx-bbca-1d-2026-01-01-2026-02-01.csv"]
+
+
+def test_move_logs_the_calculation_and_exits_with_zero(offline, caplog):
+    caplog.set_level(logging.INFO, logger="market_price")
+
+    assert mp.main(["move", "10", "gold/idr", "idx:BBCA", "--fee", "1"]) == 0
+    assert "OK    10 gram GOLD/IDR = 11,826,331 IDR -> 1,410.7805 saham IDX:BBCA (setelah biaya 1%)" in caplog.text
+    assert "Per lot (100 saham): 14 lot = 1,400 saham" in caplog.text
+
+
+def test_move_exits_with_one_for_a_missing_price_and_two_for_bad_input_before_any_request(offline, monkeypatch, caplog):
+    assert mp.main(["move", "5", "idx:NOPE", "cash:IDR"]) == 1
+    assert "GAGAL idx:NOPE -> cash:IDR: HTTP 404" in caplog.text
+
+    calls = []
+    monkeypatch.setattr(mp, "fetch_json", fake_api(calls=calls))
+    for argv in (["0", "gold/idr", "cash:IDR"], ["-5", "gold/idr", "cash:IDR"], ["1", "spx", "cash:IDR"], ["1", "gold/idr", "cash:IDR", "--fee", "100"]):
+        assert mp.main(["move", *argv]) == 2
+    assert calls == []
 
 
 def test_files_are_written_whole_or_not_at_all(tmp_path):
@@ -651,6 +787,26 @@ def test_tools_exist_when_langchain_is_installed_and_wrap_the_text_functions(off
     assert skill.get_price_history.invoke({"instrument": "spx", "range": "1y"}).startswith("SPX 1d:")
 
 
+def test_get_asset_move_returns_the_dict_and_the_text_says_why_it_failed(offline):
+    record = skill.get_asset_move(50_000_000, "cash:IDR", "gold/idr")
+
+    assert record["to"]["quantity"] == pytest.approx(50_000_000 / GOLD_IDR_GRAM, abs=1e-6)
+    assert record["document"].startswith("Pindah aset: 50,000,000 IDR -> 42.2785 gram GOLD/IDR")
+    failed = skill.asset_move_text(1, "idx:NOPE", "cash:IDR")
+    assert "Do not estimate" in failed and "HTTP 404" in failed
+    assert "indeks" in skill.asset_move_text(1, "spx", "cash:IDR")
+
+
+def test_the_asset_move_tool_wraps_the_text_function(offline):
+    if skill.calculate_asset_move is None:
+        pytest.skip("langchain-core is not installed")
+
+    text = skill.calculate_asset_move.invoke({"quantity": 10, "from_asset": "gold/idr", "to_asset": "idx:BBCA", "fee_percent": 1})
+
+    assert skill.calculate_asset_move.name == "calculate_asset_move"
+    assert text.startswith("Pindah aset: 10 gram GOLD/IDR = 11,826,331 IDR -> 1,410.7805 saham IDX:BBCA")
+
+
 # ---------------------------------------------------------------------------
 # Documentation stays in step with the code
 # ---------------------------------------------------------------------------
@@ -664,3 +820,4 @@ def test_every_alias_is_mentioned_where_users_look_for_it(path):
     text = path.read_text(encoding="utf-8")
 
     assert [key for key in skill.INSTRUMENTS if f"`{key}`" not in text] == []
+    assert "`calculate_asset_move`" in text and "`cash:IDR`" in text

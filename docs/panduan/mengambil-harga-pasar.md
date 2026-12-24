@@ -1,6 +1,6 @@
 # Mengambil harga pasar: emas, indeks, dan saham
 
-Utility `market_price` mengambil dua hal dari data chart publik Yahoo Finance: harga terkini beserta pergerakannya (perubahan, rata-rata bergerak, RSI, dan rentang 52 minggu), dan harga historis dalam bentuk CSV. Contoh di halaman ini memakai emas dalam dolar dan rupiah, S&P 500, IHSG, BBCA, dan BMRI.
+Utility `market_price` memakai data chart publik Yahoo Finance untuk tiga hal: harga terkini beserta pergerakannya (perubahan, rata-rata bergerak, RSI, dan rentang 52 minggu), harga historis dalam bentuk CSV, dan hitungan pindah aset, yaitu berapa aset tujuan yang kamu dapat dari aset yang kamu pegang. Contoh di halaman ini memakai emas dalam dolar dan rupiah, S&P 500, IHSG, BBCA, dan BMRI.
 
 Utility ini tidak memakai model AI. Semua angka dan pembacaannya dihitung oleh kode, jadi utility ini bisa dipakai langsung dari terminal atau dari kode Python tanpa agent.
 
@@ -11,7 +11,7 @@ Utility ini tidak memakai model AI. Semua angka dan pembacaannya dihitung oleh k
 
 ## Nama instrumen
 
-Setiap perintah menerima satu atau beberapa nama. Nama yang dikenali:
+Perintah `now` dan `history` menerima satu atau beberapa nama, dan `move` menerima dua nama. Nama yang dikenali:
 
 | Input | Instrumen | Satuan |
 |---|---|---|
@@ -206,9 +206,61 @@ INFO Selesai: 1 sukses, 0 gagal
 
 Yahoo membatasi data intraday. Interval `1m` hanya sekitar 8 hari per permintaan, `2m`, `5m`, `15m`, `30m`, dan `90m` hanya 60 hari terakhir, dan `60m` serta `1h` sampai 2 tahun. Permintaan di luar batas gagal dengan pesan dari Yahoo, seperti yang ada di [Memperbaiki pesan GAGAL](#memperbaiki-pesan-gagal).
 
+## Menghitung pindah aset
+
+Perintah `move` menghitung berapa aset tujuan yang kamu dapat dari sejumlah aset yang kamu pegang, dengan harga dan kurs terakhir. Contohnya 10 gram emas yang dipindah ke saham BBCA, atau uang 50 juta rupiah yang dipindah ke emas. Perintah ini hanya menghitung dan tidak mengirim order beli atau jual.
+
+Jumlah aset ditulis dalam satuan aset itu:
+
+| Aset | Satuan jumlah |
+|---|---|
+| `gold/idr` | gram |
+| `gold/usd`, `gold/idr-oz` | troy ounce |
+| `idx:BBCA`, `AAPL` | saham |
+| `cash:IDR`, `cash:USD` | uang dalam mata uang itu |
+
+Uang tunai ditulis `cash:` lalu kode mata uang tiga huruf. Indeks seperti `spx` dan `ihsg` ditolak, karena indeks tidak bisa dimiliki langsung. Untuk indeks, pakai simbol reksa dana indeks atau ETF yang mengikutinya.
+
+1. Dari folder utility, jalankan `move` dengan jumlah, aset asal, dan aset tujuan. `--fee` adalah biaya dalam persen dari nilai yang dipindah, misalnya spread dan biaya broker. Bawaannya 0:
+
+    ```shell
+    uv run python scripts/market_price.py move 10 gold/idr idx:BBCA --fee 1
+    ```
+
+    Contoh keluaran pada 24 Desember 2026 pukul 18.16 UTC:
+
+    ```text
+    INFO OK    10 gram GOLD/IDR = 21,518,448 IDR -> 3,580.3805 saham IDX:BBCA (setelah biaya 1%)
+    INFO       - Dari: 10 gram Emas dalam rupiah
+    INFO       - Harga asal: 2,151,845 IDR per gram, dari GC=F (Gold Feb 27) x USDIDR=X / 31.1035, diperbarui 2026-12-24 16:34 UTC
+    INFO       - Nilai: 21,518,448 IDR
+    INFO       - Biaya 1%: 215,184 IDR
+    INFO       - Harga tujuan: 5,950 IDR per saham, dari BBCA.JK, diperbarui 2026-12-23 09:14 UTC
+    INFO       - Menjadi: 3,580.3805 saham PT Bank Central Asia Tbk
+    INFO       - Per lot (100 saham): 35 lot = 3,500 saham, sisa 80.3805 saham senilai 478,264 IDR
+    INFO       - Sumber: Yahoo Finance, diambil 2026-12-24 18:16 UTC
+    INFO       Harga di atas adalah harga bursa atau harga internasional terakhir, bukan harga jual atau beli di toko emas atau broker. Spread, biaya broker, dan pajak tidak dihitung, kecuali yang dimasukkan sebagai biaya. Hitungan ini bukan saran membeli atau menjual.
+    ```
+
+2. Baca baris `Menjadi` untuk jumlah aset tujuan. Untuk saham BEI, baris `Per lot` menunjukkan jumlah lot penuh yang bisa dibeli, karena saham BEI dibeli per lot berisi 100 saham.
+
+Setiap baris keluaran berarti:
+
+| Baris | Arti |
+|---|---|
+| `Dari` | Jumlah dan nama aset asal. |
+| `Harga asal`, `Harga tujuan` | Harga terakhir satu satuan aset, simbol sumbernya, dan waktu harga itu diperbarui. |
+| `Nilai` | Jumlah aset asal dikali harganya, dalam mata uang aset asal. |
+| `Kurs`, `Nilai dalam ...` | Hanya muncul jika mata uang asal dan tujuan berbeda. Nilai dikonversi lewat kurs dolar terakhir, misalnya `USDIDR=X` dan `USDEUR=X`. |
+| `Biaya` | Hanya muncul jika `--fee` lebih dari 0. Biaya dipotong dari nilai sebelum membeli aset tujuan. |
+| `Menjadi` | Jumlah aset tujuan setelah biaya. |
+| `Per lot` | Hanya untuk saham BEI: lot penuh, jumlah sahamnya, dan sisa saham beserta nilainya. |
+
+Kode keluar 0 berarti hitungan berhasil, 1 berarti harga atau kurs tidak bisa diambil atau dipakai, dan 2 berarti input tidak valid. Input diperiksa sebelum ada permintaan ke Yahoo.
+
 ## Memakai dari Python
 
-Dua fungsi mengembalikan dict biasa dan tidak memakai model. Folder `framework/agentic` harus ada di `sys.path`, seperti di [skill pool](https://github.com/kazuma313/zul_utilities/tree/main/framework/agentic):
+Tiga fungsi mengembalikan dict biasa dan tidak memakai model. Folder `framework/agentic` harus ada di `sys.path`, seperti di [skill pool](https://github.com/kazuma313/zul_utilities/tree/main/framework/agentic):
 
 ```python
 import sys
@@ -237,17 +289,36 @@ IDX:BBCA 1d: 22 candle, 2026-09-28 sampai 2026-10-27, penutupan 6,225 -> 4,900 (
 
 `get_price_action` mengembalikan harga, penutupan sebelumnya, perubahan per periode (`changes_percent`), SMA (`sma`), `rsi`, rentang 52 minggu, `summary`, dan `document`, yaitu teks yang sama dengan file `.txt`. `get_history` mengembalikan `candles`, `summary`, dan `csv`. Untuk nama saham BEI tanpa awalan, tambahkan `market="idx"`, misalnya `get_price_action("bbca", market="idx")`. Kedua fungsi melempar `MarketPriceError` dengan alasan yang bisa dibaca, misalnya simbol yang tidak ada atau jaringan yang tertutup.
 
-## Memakai dari agent
-
-Dua tool LangChain membungkus fungsi yang sama dan tersedia jika `langchain-core` ter-install. Tanpa itu, nilainya `None` dan fungsi biasa tetap bisa dipakai:
+`get_asset_move` menghitung pindah aset seperti perintah `move`:
 
 ```python
-from utilities.market_price.market_price_skill import get_market_price, get_price_history
+from utilities.market_price.market_price_skill import get_asset_move
 
-tools = [get_market_price, get_price_history]
+move = get_asset_move(50_000_000, "cash:IDR", "gold/idr")
+print(move["summary"])
+print(move["to"]["quantity"], move["to"]["unit"], move["to"]["price"])
 ```
 
-`get_market_price` membalas dengan dokumen pergerakan harga, dan `get_price_history` dengan baris ringkasan dan 20 candle terakhir dalam CSV. Jika gagal, tool membalas dengan satu kalimat berisi alasannya dan meminta model tidak memperkirakan harga sendiri. `SKILL.md` dan `METADATA.md` di folder utility memuat petunjuk dan kebutuhan untuk agent yang membaca skill.
+Contoh keluarannya:
+
+```text
+50,000,000 IDR -> 23.2442 gram GOLD/IDR
+23.24415967 gram 2151077.978657
+```
+
+Argumennya adalah jumlah, aset asal, aset tujuan, `fee_percent`, dan `market`. Dict hasilnya berisi `from` dan `to` untuk kedua aset, `value`, `rate`, `fee`, `lots` untuk saham BEI tujuan, `summary`, dan `document`, yaitu teks yang sama dengan keluaran `move`. Fungsi ini juga melempar `MarketPriceError`, misalnya untuk jumlah 0 atau untuk indeks.
+
+## Memakai dari agent
+
+Tiga tool LangChain membungkus fungsi yang sama dan tersedia jika `langchain-core` ter-install. Tanpa itu, nilainya `None` dan fungsi biasa tetap bisa dipakai:
+
+```python
+from utilities.market_price.market_price_skill import calculate_asset_move, get_market_price, get_price_history
+
+tools = [get_market_price, get_price_history, calculate_asset_move]
+```
+
+`get_market_price` membalas dengan dokumen pergerakan harga, `get_price_history` dengan baris ringkasan dan 20 candle terakhir dalam CSV, dan `calculate_asset_move` dengan dokumen hitungan pindah aset. Deskripsi `calculate_asset_move` meminta model tidak menyajikan hasilnya sebagai saran membeli atau menjual. Jika gagal, tool membalas dengan satu kalimat berisi alasannya dan meminta model tidak memperkirakan harga sendiri. `SKILL.md` dan `METADATA.md` di folder utility memuat petunjuk dan kebutuhan untuk agent yang membaca skill.
 
 ## Memperbaiki pesan GAGAL
 
@@ -263,6 +334,10 @@ Setiap instrumen diproses sendiri-sendiri. Satu yang gagal tidak menghentikan ya
 | `Tanggal harus berbentuk YYYY-MM-DD` | Tulis `--start` dan `--end` dengan tahun, bulan, lalu hari, misalnya `2026-10-20`. |
 | `tidak ada tanggal yang cocok antara harga dan kurs` | Emas dan kurs tidak punya tanggal yang sama pada periode itu. Perlebar periodenya. |
 | `hanya N candle` | Instrumen baru terdaftar dan datanya kurang untuk `now`. Pakai `history`. |
+| `adalah indeks dan tidak bisa dimiliki langsung` | `move` menerima indeks seperti `spx`. Pakai simbol reksa dana indeks atau ETF yang mengikutinya. |
+| `bukan kode mata uang tiga huruf` | Yahoo memberi harga simbol itu dalam satuan yang lebih kecil, misalnya `GBp` (pence) untuk saham London, jadi `move` tidak bisa menghitungnya. |
+| `Uang tunai ditulis cash: dan kode mata uang tiga huruf` | Tulis uang tunai seperti `cash:IDR` atau `cash:USD`. |
+| `Jumlah aset asal harus angka lebih dari 0` atau `Biaya harus persen dari 0 sampai di bawah 100` | Perbaiki jumlah atau nilai `--fee`. |
 
 ## Batas
 
@@ -272,6 +347,7 @@ Setiap instrumen diproses sendiri-sendiri. Satu yang gagal tidak menghentikan ya
 - **Hanya penutupan `gold/idr` yang tepat.** Harga buka, tertinggi, dan terendah dikalikan kurs penutupan pada hari yang sama, jadi nilainya perkiraan.
 - **Harga `close` tidak disesuaikan dividen.** Untuk BBCA, penutupan paling awal dalam dua tahun adalah 10.600 sedangkan `adjclose` Yahoo 9.670. Imbal hasil jangka panjang saham berdividen dari file ini lebih rendah daripada imbal hasil totalnya.
 - **Candle terakhir bisa belum selesai.** Setelah bursa tutup, Yahoo kadang mengirim candle hari itu tanpa harga penutupan. Skrip lalu memakai harga terakhir untuk candle itu, bila tanggalnya sama.
+- **Pindah aset memakai harga bursa.** `move` memakai harga bursa atau harga internasional terakhir, bukan harga jual dan beli di toko emas atau broker. Jika kamu tahu besarnya spread dan biaya, masukkan lewat `--fee`. Hasilnya bukan saran membeli atau menjual.
 - **Bukan analisis.** Utility ini tidak membaca berita, laporan keuangan, atau memperkirakan harga.
 
 ## Langkah berikutnya

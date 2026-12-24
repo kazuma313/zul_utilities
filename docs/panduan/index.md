@@ -47,7 +47,7 @@ Alat bantu yang kamu panggil langsung dari kode atau terminal: helper dari paket
 | Mengambil transcript dan metadata video YouTube, tanpa model AI | [Mengambil transcript YouTube](mengambil-transcript-youtube.md) |
 | Mengambil harga token crypto beserta EMA, Stochastic, dan volume, tanpa model AI | [Mengambil snapshot harga crypto](mengambil-snapshot-crypto.md) |
 | Menggambar candlestick chart token crypto beserta indikatornya, tanpa model AI | [Membuat candlestick chart crypto](membuat-chart-crypto.md) |
-| Mengambil harga historis dan pergerakan harga terkini emas, indeks, saham, dan kurs, tanpa model AI | [Mengambil harga pasar](mengambil-harga-pasar.md) |
+| Mengambil harga historis dan pergerakan harga terkini emas, indeks, saham, dan kurs, serta menghitung pindah aset, tanpa model AI | [Mengambil harga pasar](mengambil-harga-pasar.md) |
 | Menyusun laporan teknis sebagai satu file HTML, dengan jawaban di atas dan detail di bawah, tanpa model AI | [Membuat laporan HTML satu file](membuat-laporan-html.md) |
 | Menjelaskan cara sebuah sistem bekerja dalam halaman HTML bernomor yang bisa dicari, dengan gambar alur, simulasi kapasitas, dan tanda untuk halaman yang kodenya berubah, tanpa model AI | [Membuat dokumen induk sistem](membuat-dokumen-induk.md) |
 | Mengubah foto iPhone HEIC menjadi JPG dengan resolusi, profil warna, dan EXIF yang sama, tanpa model AI | [Mengonversi foto HEIC ke JPG](mengonversi-heic-ke-jpg.md) |

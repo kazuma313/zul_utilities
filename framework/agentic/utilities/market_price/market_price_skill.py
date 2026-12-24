@@ -9,10 +9,13 @@ oversold) are fixed thresholds in that script.  The same input at the same momen
     now["price"], now["session_change_percent"], now["rsi"], now["summary"], now["document"]
     past = get_history("idx:BBCA", range="1y", interval="1d")
     past["summary"], past["candles"][-1], past["csv"]
+    move = get_asset_move(10, "gold/idr", "idx:BBCA", fee_percent=1)   # also "cash:IDR", "cash:USD"
+    move["to"]["quantity"], move["lots"], move["summary"], move["document"]
 
-`get_market_price` and `get_price_history` are the same thing as LangChain tools for an agent; they are
-None when langchain-core is not installed, and the plain functions work without it.  For many instruments
-at once, or to keep the results as files, run scripts/market_price.py (see SKILL.md).
+`get_market_price`, `get_price_history` and `calculate_asset_move` are the same things as LangChain tools
+for an agent; they are None when langchain-core is not installed, and the plain functions work without
+it.  For many instruments at once, or to keep the results as files, run scripts/market_price.py (see
+SKILL.md).
 """
 
 import importlib
@@ -92,6 +95,26 @@ def get_history(
     return _mp.history_dict(series, label)
 
 
+def get_asset_move(
+    quantity: float, from_asset: str, to_asset: str, fee_percent: float = 0.0, market: Optional[str] = None
+) -> dict:
+    """How much of one asset a holding of another asset becomes at the latest prices, as a plain dict.
+
+    `from_asset` and `to_asset` take what get_price_action takes, except an index such as spx, which cannot
+    be held, plus cash as "cash:IDR" or "cash:USD".  `quantity` is in the holding's own unit: grams for
+    gold/idr, troy ounces for gold/usd, shares for idx:BBCA, money for cash.  `fee_percent` (spread, broker
+    fee, tax) is taken from the moved value before buying.  Currencies are converted through USD rates.
+    Returns {"from", "to", "value", "rate", "rate_symbols", "rate_updated", "value_in_target_currency",
+    "fee_percent", "fee", "lots", "source", "fetched_at", "summary", "document"}; "from" and "to" are
+    {"asset", "name", "quantity", "unit", "currency", "price", "price_updated", "symbol"}, and "lots"
+    ({"lot_size", "lots", "shares", "leftover_shares"}) is None unless the target is an IDX stock.
+    Raises MarketPriceError with a readable reason (quantity not above 0, an index, unknown symbol).
+    """
+    source = _mp.resolve_asset(from_asset, market)
+    target = _mp.resolve_asset(to_asset, market)
+    return _mp.move_dict(_mp.build_move(quantity, source, target, fee_percent))
+
+
 def price_action_text(instrument: str) -> str:
     """The price action document of one instrument, or the reason it failed as a plain sentence."""
     try:
@@ -116,6 +139,15 @@ def history_text(
     if record["count"] > rows:
         text.append(f"(last {rows} of {record['count']} candles)")
     return "\n".join(text + shown)
+
+
+def asset_move_text(quantity: float, from_asset: str, to_asset: str, fee_percent: float = 0.0) -> str:
+    """The asset move document, or the reason it failed as a plain sentence."""
+    try:
+        return get_asset_move(quantity, from_asset, to_asset, fee_percent)["document"]
+    except Exception as error:  # noqa: BLE001 - the reason goes back to the caller as text
+        return (f"No calculation for {quantity} {from_asset!r} -> {to_asset!r}: {error}. Do not estimate "
+                "prices or amounts yourself; report the reason to the user.")
 
 
 # ---------------------------------------------------------------------------
@@ -151,23 +183,48 @@ def _get_price_history(instrument: str, range: str = "1y", interval: str = "1d")
     return history_text(instrument, range, interval)
 
 
+def _calculate_asset_move(quantity: float, from_asset: str, to_asset: str, fee_percent: float = 0.0) -> str:
+    """Calculate how much of one asset a holding of another asset becomes at the latest market prices.
+
+    Use it when the user asks what they would get by moving wealth from one asset into another, for
+    example 10 grams of gold into BBCA shares, 50 million rupiah into gold, or gold into dollars. It only
+    calculates: it places no order and is not advice to buy or sell, so never present the result as a
+    recommendation. Prices come from Yahoo Finance and are exchange or international prices, not a gold
+    shop's or broker's buy and sell prices; when the user knows their spread or fees, pass them as
+    fee_percent. Never compute or guess the amounts yourself.
+
+    Args:
+        quantity: how much the user holds, in the asset's own unit: grams for gold/idr, troy ounces for
+            gold/usd, shares for idx:KODE, money for cash.
+        from_asset: gold/usd, gold/idr, gold/idr-oz, idx:KODE, a Yahoo symbol, or cash:IDR, cash:USD.
+        to_asset: the asset to move into, written the same way.
+        fee_percent: spread, broker fee and tax in percent of the moved value. Default 0.
+    """
+    return asset_move_text(quantity, from_asset, to_asset, fee_percent)
+
+
 try:
     from langchain_core.tools import StructuredTool
 except ImportError:  # pragma: no cover - the plain functions above work without LangChain
     get_market_price = None
     get_price_history = None
+    calculate_asset_move = None
 else:
     get_market_price = StructuredTool.from_function(_get_market_price, name="get_market_price")
     get_price_history = StructuredTool.from_function(_get_price_history, name="get_price_history")
+    calculate_asset_move = StructuredTool.from_function(_calculate_asset_move, name="calculate_asset_move")
 
 
 __all__ = [
     "get_price_action",
     "get_history",
+    "get_asset_move",
     "price_action_text",
     "history_text",
+    "asset_move_text",
     "get_market_price",
     "get_price_history",
+    "calculate_asset_move",
     "MarketPriceError",
     "INSTRUMENTS",
 ]
