@@ -5,7 +5,7 @@ Run `python scripts/check_env.py --build` first. It tests everything below.
 | Message | Cause | Fix |
 |---|---|---|
 | `Node.js is not installed or not on PATH` | Node missing, or the terminal was opened before installing | Install Node 18+ from https://nodejs.org, open a new terminal |
-| `npm package pptxgenjs was not found` | `npm install` not run, or run in another folder | `cd` to the skill folder (where `package.json` is) and run `npm install`. Or set `PPTX_NODE_DIR` to a folder that contains `node_modules/pptxgenjs` |
+| `npm package pptxgenjs was not found` | `npm install` not run, or run in another folder. A `node_modules` in the working folder is not used | `cd` to the skill folder (where `package.json` is) and run `npm install`. Or set `PPTX_NODE_DIR` to a folder that contains `node_modules/pptxgenjs` |
 | `icons disabled (optional packages ...)` | react / react-dom / react-icons / sharp missing | `npm install` in the skill folder. On Windows `sharp` needs a 64-bit Node |
 | `icon "X" not found ... used FaCheckCircle` | the model invented an icon name | use names from `references/icons.md` |
 | `Invalid slides JSON` | the text contains no parsable JSON | make the model return only JSON; use the JSON Schema (see `references/small_models.md`) |

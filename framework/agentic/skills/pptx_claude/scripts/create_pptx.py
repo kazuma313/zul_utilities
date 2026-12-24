@@ -535,19 +535,19 @@ def _node_ok() -> bool:
 def _find_node_dir() -> Path | None:
     """Find the folder whose node_modules contains pptxgenjs.
 
-    Search order: $PPTX_NODE_DIR, skill folder, scripts folder, cwd, then up
-    to five parents of the skill folder and of the cwd.
+    Search order: $PPTX_NODE_DIR, skill folder, scripts folder, then up to
+    five parents of the skill folder. The working folder is not searched,
+    because require() would run the code of a node_modules planted there.
     """
     candidates: list[Path] = []
     env = os.environ.get(NODE_DIR_ENV)
     if env:
         candidates.append(Path(env))
-    candidates += [SKILL_DIR, SCRIPTS_DIR, Path.cwd()]
-    for base in (SKILL_DIR, Path.cwd()):
-        cur = base
-        for _ in range(5):
-            cur = cur.parent
-            candidates.append(cur)
+    candidates += [SKILL_DIR, SCRIPTS_DIR]
+    cur = SKILL_DIR
+    for _ in range(5):
+        cur = cur.parent
+        candidates.append(cur)
     seen = set()
     for c in candidates:
         try:
@@ -580,7 +580,7 @@ def _node_can_require(modules: list[str], node_dir: Path | None) -> bool:
     try:
         r = subprocess.run(
             [node, "-e", code], capture_output=True, timeout=30,
-            env=_node_env(node_dir), cwd=str(node_dir or Path.cwd()),
+            env=_node_env(node_dir), cwd=str(node_dir or SKILL_DIR),
         )
         return r.returncode == 0
     except Exception:
@@ -2097,7 +2097,7 @@ def create_pptx(
         result = subprocess.run(
             [find_program("node"), tmp_js], capture_output=True, text=True, timeout=180,
             encoding="utf-8", errors="replace",
-            env=_node_env(node_dir), cwd=str(node_dir or Path.cwd()),
+            env=_node_env(node_dir), cwd=str(node_dir or SKILL_DIR),
         )
         for line in (result.stdout or "").splitlines():
             if line.startswith("WARN:"):
