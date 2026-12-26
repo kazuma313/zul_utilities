@@ -27,6 +27,16 @@ pip install git+https://github.com/kazuma313/zul_utilities.git
 
 Instalasi dasar berisi Typer, InquirerPy, Pydantic, PyYAML, NumPy, dan dependency-nya. Dengan instalasi itu, yang sudah bisa dipakai adalah perintah `zul`, config vector database dari `zul install`, `FakeEmbeddingModel`, `get_logger`, pengukur waktu, `documents_to_custom_json`, dan modul Computer Vision yang hanya butuh NumPy: `geometry`, `pose`, `zones`, `timers`, `distance`, `config`, dan `report`.
 
+## Memasang versi tertentu
+
+Alamat repository tanpa tambahan apa pun selalu memasang isi terbaru branch `main`. Supaya semua orang di proyekmu memakai Zul yang sama, pasang versi yang punya tag dengan menambahkan `@` dan nama tag-nya di akhir alamat:
+
+```shell
+pip install "zul @ git+https://github.com/kazuma313/zul_utilities.git@v0.2.0"
+```
+
+Cara yang sama berlaku untuk `uv tool install`, `uv add`, `requirements.txt`, dan alamat yang memakai extra, misalnya `zul[milvus] @ git+https://github.com/kazuma313/zul_utilities.git@v0.2.0`. Daftar versi dan perubahannya ada di [Catatan rilis](../referensi/catatan-rilis.md).
+
 ## Memilih extra
 
 Setiap kelompok utilities punya extra sendiri. Tabel berikut memetakan extra ke utilities yang membutuhkannya:
@@ -193,7 +203,7 @@ zul --version
 Perintah itu mencetak versi yang ter-install:
 
 ```text
-zul version 0.1.0
+zul version 0.2.0
 ```
 
 Untuk memastikan library bisa diimpor, jalankan:

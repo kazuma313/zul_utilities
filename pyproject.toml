@@ -1,6 +1,6 @@
 [project]
 name = "zul"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python toolkit for AI apps: RAG evaluation, a computer-vision boilerplate, library adapters, and an MCP server for code assistants"
 readme = "README.md"
 license = "MIT"

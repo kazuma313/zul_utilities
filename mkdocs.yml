@@ -205,6 +205,7 @@ nav:
   - Referensi:
       - referensi/index.md
       - Library yang dipakai: referensi/library.md
+      - Catatan rilis: referensi/catatan-rilis.md
       - Zul CLI:
           - Perintah zul: referensi/cli.md
           - MCP server: referensi/mcp.md

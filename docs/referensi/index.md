@@ -7,6 +7,7 @@ Fakta untuk dicari cepat: opsi sebuah perintah, bentuk request, parameter sebuah
 | Halaman | Isi |
 |---|---|
 | [Library yang dipakai](library.md) | Setiap library yang di-install bersama Zul: gunanya, adapter-nya, extra-nya, dan lisensinya. |
+| [Catatan rilis](catatan-rilis.md) | Perubahan di setiap versi Zul, aturan nomor versi, dan cara memasang versi tertentu. |
 
 ## Zul CLI
 
