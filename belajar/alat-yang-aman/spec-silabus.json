@@ -10,10 +10,10 @@
     "Memanggil program lewat path absolut, tanpa mencarinya di folder kerja",
     "Menjalankan git fetch di repository salinan tanpa menjalankan program dari config-nya",
     "Membatasi alat supaya hanya menulis di satu folder dan tidak menimpa file sumber",
-    "Memindai kata pribadi di perubahan sebelum push ke repository publik"
+    "Memeriksa empat pola lubang keamanan dan memindai kata pribadi sebelum push ke repository publik"
   ],
-  "map_note": "Tahap Fondasi memetakan isi buatan orang lain dan menutup jalan yang paling sering: angka yang ditempel ke perintah. Tahap Inti membahas program yang ikut jalan tanpa sengaja. Tahap Penerapan menjaga apa yang keluar dari alat: file yang ditulis dan isi yang dibagikan.",
-  "running_example": "Andi merawat dua alat baris perintah milik komunitas Kebun Melati. Alat pertama memotong video kegiatan dengan ffmpeg menurut file rencana JSON. Alat kedua mengambil 4 repository dokumentasi dengan git fetch, lalu menyusun satu buku panduan. File rencana dan repository itu dikirim Sari dan Budi dari laptop mereka, jadi isinya tidak ditulis Andi sendiri.",
+  "map_note": "Tahap Fondasi memetakan isi buatan orang lain dan menutup jalan yang paling sering: angka yang ditempel ke perintah. Tahap Inti membahas program yang ikut jalan tanpa sengaja. Tahap Penerapan menjaga apa yang keluar dari alat, lalu merangkum semuanya menjadi empat pola yang diperiksa sebelum push pertama.",
+  "running_example": "Andi merawat dua alat baris perintah milik komunitas Kebun Melati. Alat pertama memotong video kegiatan dengan ffmpeg menurut file rencana JSON. Alat kedua mengambil 4 repository dokumentasi dengan git fetch, lalu menyusun buku panduan. Rencana dan repository itu dikirim Sari dan Budi.",
   "stages": [
     {
       "name": "Fondasi",
@@ -139,16 +139,36 @@
           "exercise": "Commit Anda menambah 3.119 baris. Pemindai melaporkan kata nomor 7 di nama folder contoh, di empat file. Tulis apa yang Anda ubah, apa yang tidak boleh ditulis di pesan commit, dan perintah yang dijalankan ulang sebelum push.",
           "result": "Bisa memindai kata pribadi sebelum push",
           "hours": 2
+        },
+        {
+          "title": "Empat pola lubang keamanan sebelum push pertama",
+          "question": "Apa yang perlu diperiksa di alat baru sebelum push pertama, supaya lubang keamanannya tidak baru ditemukan setelah alat dipakai orang lain?",
+          "objectives": [
+            "Menyebutkan empat pola lubang keamanan di alat baris perintah, masing-masing dengan satu contoh",
+            "Membuat daftar periksa dari empat pola itu dan memakainya pada diff sebelum push pertama",
+            "Membuat test yang menanam input jahat untuk setiap pola dan gagal di kode lama",
+            "Menjelaskan kenapa key hanya boleh dikirim ke alamat yang datang dari sumber yang sama"
+          ],
+          "terms": [
+            "security review",
+            "escaping",
+            "regression test",
+            "API key",
+            "base URL"
+          ],
+          "exercise": "Alat ketiga Andi menyusun laporan panen dari rencana kiriman Sari. Alat itu menyalin foto yang namanya ada di rencana, memanggil node dengan nama saja, menghitung rumus luas dengan eval, menulis satuan dari rencana ke HTML, dan membaca alamat layanan dari .env terdekat, sedangkan key-nya dari environment. Tulis tabel berisi setiap bagian, polanya, dan input jahat yang Anda tanam di test-nya.",
+          "result": "Bisa memeriksa empat pola sebelum push",
+          "hours": 3
         }
       ]
     }
   ],
   "project": {
     "title": "Merapikan satu alat sebelum dibagikan",
-    "task": "Ambil satu alat yang memanggil program lain dan membaca file kiriman orang lain. Petakan inputnya, periksa setiap angka sebelum masuk ke perintah, panggil program lewat path absolut, jalankan git dengan config aman, batasi tulisan ke satu folder, lalu pindai kata pribadi sebelum push.",
+    "task": "Ambil satu alat yang memanggil program lain dan membaca file kiriman orang lain. Petakan inputnya, periksa setiap angka sebelum masuk ke perintah, panggil program lewat path absolut, jalankan git dengan config aman, batasi tulisan ke satu folder, periksa empat pola lubang keamanan, lalu pindai kata pribadi sebelum push.",
     "criteria": [
       "Setiap input di tabel punya pemeriksaan, atau alasan tertulis kenapa aman",
-      "Setiap perbaikan punya test yang gagal di kode lama",
+      "Setiap pola punya test yang menanam input jahat dan gagal di kode lama",
       "Program luar dipanggil dengan path absolut dari folder PATH yang absolut",
       "Alat tidak menulis di luar folder kerja dan tidak menimpa file sumber",
       "Pemindai berjalan sebelum push dan tidak mencetak kata pribadinya"

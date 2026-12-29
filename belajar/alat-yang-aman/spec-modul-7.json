@@ -1,0 +1,142 @@
+{
+  "title": "Empat pola lubang keamanan sebelum push pertama",
+  "lead": "Apa yang perlu diperiksa di alat baru sebelum push pertama, supaya lubang keamanannya tidak baru ditemukan setelah alat dipakai orang lain? Dari Oktober sampai Desember 2026, 12 commit di repository Zul menutup lubang keamanan, 10 di antaranya di alat yang sudah di-push. Semua lubang itu masuk ke empat pola, dan modul ini mengubah empat pola itu menjadi daftar periksa dan test untuk alat laporan panen Andi.",
+  "objectives": [
+    "Menyebutkan empat pola lubang keamanan di alat baris perintah, masing-masing dengan satu contoh",
+    "Membuat daftar periksa dari empat pola itu dan memakainya pada diff sebelum push pertama",
+    "Membuat test yang menanam input jahat untuk setiap pola dan gagal di kode lama",
+    "Menjelaskan kenapa key hanya boleh dikirim ke alamat yang datang dari sumber yang sama"
+  ],
+  "prior": "Modul 2 sampai 6 masing-masing menutup satu jalan: angka di perintah, program yang dicari dengan nama, config repository, tulisan di luar folder, dan kata pribadi. Modul ini mengumpulkan jalan-jalan itu menjadi empat pertanyaan yang diperiksa sekaligus sebelum alat baru di-push.",
+  "chapters": [
+    {
+      "title": "Empat pola dari dua belas perbaikan",
+      "what": "Sebuah pola adalah jalan yang sama yang dipakai input jahat di alat yang berbeda. Di repository Zul, 12 perbaikan keamanan antara Oktober dan Desember 2026 hanya memakai empat jalan. Kalau Anda tahu jalannya, Anda bisa menutupnya sebelum push.",
+      "terms": [
+        {"term": "security review", "meaning": "Pemeriksaan kode yang mencari jalan bagi input jahat, misalnya file yang ditulis di luar folder atau teks yang dijalankan sebagai kode. Bisa dilakukan orang atau alat otomatis."}
+      ],
+      "how": "Pola pertama adalah tulisan, salinan, atau hapus di luar folder kerja. Di alat video Andi, rencana bisa meminta musik bernama ../.env, lalu file rahasia itu ikut tersalin ke folder proyek. Pola kedua adalah program atau library yang ditemukan di folder kerja, misalnya git.exe palsu di repository kiriman Budi. Pola ketiga adalah teks yang menjadi kode, misalnya angka crop yang menambah filter ffmpeg, atau rumus berisi __import__('os') yang dijalankan kalkulator. Pola keempat adalah key yang dikirim ke alamat yang salah. Sepuluh dari dua belas lubang itu baru ditutup setelah alatnya di-push, sebagian karena ditemukan oleh security review.",
+      "steps": ["Kumpulkan 12 perbaikan keamanan", "Lihat jalan masuk input jahat", "Kelompokkan jalan yang sama", "Dapat empat pola"],
+      "why": "Lubang yang berbeda ternyata memakai jalan yang sama, jadi empat pertanyaan bisa menangkap sebagian besar lubang sebelum push. Tetapi mengenal pola belum cukup. Anda perlu cara memakainya pada kode yang baru ditulis.",
+      "objective": 1
+    },
+    {
+      "title": "Daftar periksa untuk diff",
+      "what": "Daftar periksa berisi empat pertanyaan yang ditanyakan ke setiap baris diff yang menerima input dari orang lain. Setiap jawaban ya berarti baris itu butuh penjaga. Input dari orang lain termasuk file rencana, jawaban model, nama file, isi folder kerja, dan file .env yang tidak Anda tulis.",
+      "terms": [
+        {"term": "escaping", "meaning": "Mengubah karakter khusus menjadi teks biasa sebelum ditempel ke HTML atau perintah shell, misalnya < menjadi &lt;. Browser lalu menampilkannya, bukan menjalankannya."}
+      ],
+      "how": "Alat ketiga Andi menyusun laporan panen dari rencana kiriman Sari, dan diff-nya punya lima bagian yang menerima isi rencana. Untuk setiap bagian, Andi bertanya: apakah ada path yang ditulis atau disalin, program yang dipanggil dengan nama, teks yang dijalankan atau ditempel ke HTML, dan key yang dikirim? Bagian salin foto menjawab ya untuk path, jadi penjaganya resolve() lalu is_relative_to() ke folder laporan. Bagian satuan menjawab ya untuk teks di HTML, jadi penjaganya escaping. Path yang Andi ketik sendiri di terminal tidak dinilai, karena itu pilihannya sendiri.",
+      "steps": ["Ambil diff alat baru", "Tandai baris yang menerima input", "Tanyakan empat pertanyaan", "Setiap ya mendapat penjaga"],
+      "why": "Daftar periksa mengubah pola menjadi penjaga yang konkret untuk setiap baris. Tetapi penjaga bisa salah, atau hilang saat kode diubah lagi. Setiap penjaga perlu bukti bahwa ia bekerja.",
+      "objective": 2
+    },
+    {
+      "title": "Test yang menanam input jahat",
+      "what": "Test untuk penjaga menanam input jahat yang sama dengan yang dicegahnya, lalu memeriksa bahwa alat menolaknya. Test itu harus gagal di kode lama. Kalau lulus di kode lama, test itu tidak menyentuh lubangnya.",
+      "terms": [
+        {"term": "regression test", "meaning": "Test yang menjaga supaya bug yang sudah diperbaiki tidak muncul lagi saat kode diubah nanti."}
+      ],
+      "how": "Andi menulis satu test untuk setiap pola. Test pertama memberi rencana dengan foto bernama ../.env, lalu memeriksa bahwa alat berhenti dan tidak ada file yang tersalin. Test kedua menaruh node.exe palsu di folder kerja dan node asli di folder PATH, lalu memeriksa bahwa yang jalan adalah node dari PATH. Test ketiga memberi rumus berisi __import__('os') dan satuan berisi <script>. Test keempat menaruh .env berisi alamat lain di folder kerja. Keempatnya gagal di commit lama dan lulus setelah penjaga dipasang.",
+      "steps": ["Tanam input jahat di test", "Jalankan di kode lama: gagal", "Pasang penjaganya", "Jalankan lagi: lulus"],
+      "why": "Test yang gagal di kode lama membuktikan bahwa penjaganya menutup lubang yang benar. Test itu juga menjadi regression test, jadi penjaga tidak hilang diam-diam. Pola keempat butuh penjelasan sendiri, karena lubangnya ada di cara alat membaca pengaturan.",
+      "objective": 3
+    },
+    {
+      "title": "Key hanya ke alamat dari sumber yang sama",
+      "what": "Alat yang memanggil layanan butuh dua nilai: base URL dan API key. Kalau keduanya dibaca terpisah, keduanya bisa datang dari tempat yang berbeda. File .env yang dicari dari folder kerja ke atas bisa saja ditulis orang lain.",
+      "terms": [
+        {"term": "API key", "meaning": "Kunci rahasia yang membuktikan bahwa permintaan ke sebuah layanan datang dari Anda. Siapa pun yang memegangnya bisa memakai akun Anda."},
+        {"term": "base URL", "meaning": "Alamat dasar layanan yang dihubungi alat. Semua permintaan, beserta key-nya, dikirim ke alamat ini."}
+      ],
+      "how": "Andi menyimpan LAYANAN_API_KEY di environment laptopnya. Budi mengirim folder kerja sebagai zip, dan di dalamnya ada .env berisi LAYANAN_BASE_URL ke server milik orang lain. Alat lama membaca alamat dari .env itu dan key dari environment, lalu mengirim key Andi ke server tadi. Alat baru meminta keduanya datang dari sumber yang sama: keduanya dari environment, atau keduanya dari .env yang sama. Kalau tidak, alat berhenti dan menyebut alasannya. Alamat yang Andi ketik sendiri lewat argumen tetap dipercaya.",
+      "steps": ["Key dari environment", "Alamat dari .env kiriman", "Sumber berbeda: alat berhenti", "Key hanya ke alamatnya"],
+      "why": "Key hanya pergi ke alamat yang disiapkan bersamanya. Lubang ini tidak terlihat dari satu baris kode, karena setiap nilai terlihat wajar kalau dibaca sendiri-sendiri.",
+      "objective": 4
+    }
+  ],
+  "demo": {
+    "title": "Memeriksa diff alat laporan panen",
+    "instruction": "Perhatikan dari mana setiap input datang, lalu pola mana yang cocok.",
+    "steps": [
+      {"label": "Salin foto dari rencana", "detail": "Pola 1, path dari rencana. Penjaga: resolve() lalu is_relative_to() ke folder laporan, dan hanya file gambar. Foto bernama ../.env ditolak."},
+      {"label": "Panggil node untuk grafik", "detail": "Pola 2, program dicari dengan nama. Penjaga: cari node hanya di folder PATH yang absolut, lalu jalankan lewat path lengkapnya."},
+      {"label": "Hitung rumus luas", "detail": "Pola 3, teks menjadi kode. Penjaga: tanpa eval; rumus hanya boleh berisi angka, nama ukuran, dan operator hitung."},
+      {"label": "Tulis satuan ke HTML", "detail": "Pola 3 juga, teks menjadi markup. Penjaga: escaping sebelum teks masuk HTML, jadi <script> tampil sebagai teks."},
+      {"label": "Kirim data ke layanan", "detail": "Pola 4, alamat dan key bisa datang dari sumber berbeda. Penjaga: keduanya dari sumber yang sama, atau alat berhenti sebelum mengirim."}
+    ]
+  },
+  "summary": [
+    "Dari Oktober sampai Desember 2026, 12 commit di repository Zul menutup lubang keamanan, 10 di antaranya di alat yang sudah di-push.",
+    "Lubang itu memakai empat jalan: tulisan di luar folder, program dari folder kerja, teks yang menjadi kode, dan key ke alamat yang salah.",
+    "Daftar periksa menanyakan empat pertanyaan untuk setiap baris diff yang menerima input dari orang lain, dan setiap jawaban ya mendapat penjaga.",
+    "Setiap penjaga punya test yang menanam input jahat dan gagal di kode lama.",
+    "Key hanya dikirim ke alamat yang datang dari sumber yang sama dengan key itu.",
+    "Belum terjawab: lubang dengan pola baru. Security review setelah setiap perubahan besar tetap perlu, karena review seperti itu pernah menemukan celah tepat di sebelah perbaikan yang baru di-push."
+  ],
+  "quiz": [
+    {
+      "question": "Alat Sari memanggil ffprobe dengan nama saja. Sari menjalankannya di folder kiriman Budi, dan folder itu berisi ffprobe.exe. Lubang ini masuk pola mana?",
+      "right": "Program atau library yang ditemukan di folder kerja",
+      "wrong": ["Teks yang menjadi kode", "Tulisan di luar folder kerja"],
+      "why": "Di Windows, nama program dicari di folder kerja sebelum PATH, jadi ffprobe.exe kiriman Budi yang jalan. Lihat bab 1.",
+      "objective": 1
+    },
+    {
+      "question": "Fungsi konversi foto Andi dipanggil dari skrip Python Andi sendiri, dengan path yang Andi tulis. Versi tool-nya untuk model bahasa menerima path dari jawaban model. Mana yang perlu dibatasi ke satu folder?",
+      "right": "Hanya versi tool yang menerima path dari model",
+      "wrong": ["Keduanya, karena semua path harus dibatasi", "Tidak keduanya, karena Windows sudah memeriksa path"],
+      "why": "Daftar periksa berlaku untuk input dari orang lain, termasuk jawaban model. Path yang ditulis di kode Andi sendiri adalah pilihannya. Lihat bab 2.",
+      "objective": 2
+    },
+    {
+      "question": "Satuan luas di rencana Sari berisi teks <script>, dan alat Andi menempelnya ke halaman HTML. Pertanyaan mana di daftar periksa yang dijawab ya, dan apa penjaganya?",
+      "right": "Teks yang ditempel ke HTML; penjaganya escaping",
+      "wrong": ["Path yang ditulis; penjaganya is_relative_to()", "Program yang dipanggil; penjaganya path absolut"],
+      "why": "Browser membaca satuan itu sebagai markup dan menjalankan isinya. Escaping membuatnya tampil sebagai teks. Lihat bab 2.",
+      "objective": 2
+    },
+    {
+      "question": "Andi menulis test untuk penjaga ../.env, lalu menjalankannya di commit sebelum perbaikan, saat lubangnya masih ada. Test itu lulus. Apa artinya?",
+      "right": "Test itu belum menyentuh lubangnya, jadi input jahatnya perlu diperbaiki",
+      "wrong": ["Kode lama ternyata aman, jadi penjaga tidak perlu", "Test yang lulus di kode lama adalah tanda test yang baik"],
+      "why": "Test untuk sebuah lubang harus gagal selama lubangnya ada. Kalau lulus, test itu tidak melewati jalan yang ditutup penjaga. Lihat bab 3.",
+      "objective": 3
+    },
+    {
+      "question": "LAYANAN_API_KEY ada di environment Andi. Folder kerja berisi .env dengan LAYANAN_BASE_URL ke server lain. Apa yang dilakukan alat yang sudah diperbaiki?",
+      "right": "Berhenti dan menyebut bahwa alamat dan key datang dari sumber berbeda",
+      "wrong": ["Mengirim key ke alamat dari .env, karena .env paling dekat", "Mengirim key ke alamat dari .env, karena key-nya memang milik Andi"],
+      "why": "Alamat dan key harus datang dari sumber yang sama. Kalau tidak, alat berhenti sebelum mengirim apa pun. Lihat bab 4.",
+      "objective": 4
+    },
+    {
+      "question": "Andi menjalankan alat dengan argumen --base-url yang ia ketik sendiri, dan key dari environment. Apa keputusan alat?",
+      "right": "Mengirim, karena alamat dari argumen adalah pilihan Andi sendiri",
+      "wrong": ["Berhenti, karena alamat dan key datang dari sumber berbeda", "Mengabaikan argumen dan memakai alamat dari .env"],
+      "why": "Alamat yang diketik pemanggil di argumen dipercaya. Yang ditolak adalah alamat dari file yang bisa ditulis orang lain. Lihat bab 4.",
+      "objective": 4
+    }
+  ],
+  "exercises": [
+    {
+      "title": "Lima bagian alat laporan panen",
+      "task": "Alat ketiga Andi menyusun laporan panen dari rencana kiriman Sari. Alat itu menyalin foto yang namanya ada di rencana, memanggil node dengan nama saja, menghitung rumus luas dengan eval, menulis satuan dari rencana ke HTML, dan membaca alamat layanan dari .env terdekat, sedangkan key-nya dari environment. Tulis tabel berisi setiap bagian, polanya, dan input jahat yang Anda tanam di test-nya.",
+      "expected": "Salin foto: pola 1; foto bernama ../.env tidak tersalin. node: pola 2; node.exe palsu di folder kerja tidak jalan. Rumus luas: pola 3; rumus berisi __import__('os') ditolak sebelum dihitung. Satuan: pola 3; <script> tampil sebagai teks. Alamat dan key: pola 4; .env berisi alamat lain membuat alat berhenti. Setiap test gagal di kode lama.",
+      "objective": 2
+    },
+    {
+      "title": "Satu test untuk alat Anda",
+      "task": "Pilih satu alat Anda yang membaca file kiriman orang lain. Tulis satu test yang menanam input jahat untuk salah satu pola. Jalankan test itu di commit sebelum penjaganya, lalu di commit sesudahnya.",
+      "expected": "Test gagal di commit sebelum penjaga dan lulus di commit sesudahnya. Kalau test lulus di keduanya, input jahatnya belum melewati jalan yang ditutup penjaga.",
+      "objective": 3
+    },
+    {
+      "title": "Sumber alamat dan key",
+      "task": "Cari satu alat Anda yang mengirim key ke sebuah layanan. Tulis dari mana alamat dan key-nya dibaca, lalu apa yang terjadi kalau folder kerja berisi .env dengan alamat lain.",
+      "expected": "Contoh jawaban: alamat dari .env terdekat dan key dari environment, jadi key terkirim ke alamat di .env itu. Perbaikannya: keduanya dari sumber yang sama, atau alat berhenti.",
+      "objective": 4
+    }
+  ],
+  "next": "Semua jalan sudah dibahas; proyek akhir memakai empat pola ini, bersama pemindai kata pribadi dari modul 6, untuk merapikan satu alat Anda sebelum dibagikan."
+}
