@@ -103,7 +103,7 @@ Setiap blok di `isi` berisi tepat satu kunci:
 Tampilan halamannya bergaya deck presentasi, dan isinya tidak berubah karena tampilan ini:
 
 - Sampul gelap di bagian atas berisi pembaca bagian atas (`untuk`), judul, `tentang`, dan chip. Chip berisi tanggal, jumlah bagian, pembaca detail, serta jumlah tabel, grafik, diagram alur, dan gambar. Kartu Daftar isi di sampul menaut ke setiap judul bagian.
-- Di mode terang dan di PDF, isi halaman berada di latar lavender muda, dengan kotak jawaban, tabel, grafik, dan alur di kartu putih. Di PDF, sampul mengisi halaman pertama.
+- Di mode terang, isi halaman berada di latar lavender muda, dengan kotak jawaban, tabel, grafik, dan alur di kartu putih. Di PDF, latarnya putih, kartunya tanpa bayangan, dan sampul mengisi halaman pertama.
 - Di mode gelap hanya sampulnya yang bergaya deck.
 - Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tetap terbaca benar.
 

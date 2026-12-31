@@ -18,7 +18,7 @@ pip install "zul @ git+https://github.com/kazuma313/zul_utilities.git@v0.2.0"
 
 ### Diubah
 
-- Utility `laporan_html` 1.3.0 menyusun laporan dengan tampilan deck presentasi. Halaman dibuka dengan sampul gelap berisi judul, chip, dan daftar isi. Di mode terang dan di PDF, isinya berada di kartu putih di atas latar lavender muda. Isi dan urutan laporan tidak berubah. Lihat [Membuat laporan HTML satu file](../panduan/membuat-laporan-html.md).
+- Utility `laporan_html` 1.3.0 menyusun laporan dengan tampilan deck presentasi. Halaman dibuka dengan sampul gelap berisi judul, chip, dan daftar isi. Di mode terang, isinya berada di kartu putih di atas latar lavender muda, dan di PDF latarnya putih. Isi dan urutan laporan tidak berubah. Lihat [Membuat laporan HTML satu file](../panduan/membuat-laporan-html.md).
 
 ## [0.2.0] - 2026-12-26
 

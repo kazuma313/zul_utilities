@@ -14,11 +14,11 @@ perumpamaan sehari-hari, dan contoh dari laporan itu sendiri. Tabel berisi angka
 dari sistem yang sedang berjalan mencatat sumber dan jam angka itu dibaca.
 
 Tampilannya bergaya deck presentasi. Halaman dibuka dengan sampul gelap berisi
-judul, chip berisi tanggal dan jumlah isi, dan kartu daftar isi. Di mode terang
-dan di PDF, isinya berada di latar lavender muda, dengan tabel dan grafik di
-kartu putih membulat. Di mode gelap hanya sampulnya yang bergaya deck, dan
-warna gelap halaman tetap seperti biasa. Isi halaman tidak berubah karena
-tampilan ini.
+judul, chip berisi tanggal dan jumlah isi, dan kartu daftar isi. Di mode terang,
+isinya berada di latar lavender muda, dengan tabel dan grafik di kartu putih
+membulat. Di PDF latarnya putih, dan kartunya tanpa bayangan. Di mode gelap
+hanya sampulnya yang bergaya deck, dan warna gelap halaman tetap seperti biasa.
+Isi halaman tidak berubah karena tampilan ini.
 
 Grafik dan alur disusun dari elemen HTML beserta tabel atau versi teksnya, jadi
 hurufnya tetap terbaca dari layar 240 px sampai desktop. Gambar ditanam sebagai

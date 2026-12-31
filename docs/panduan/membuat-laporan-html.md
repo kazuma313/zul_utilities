@@ -146,7 +146,7 @@ Sampul di bagian atas halaman berisi:
 - chip berisi tanggal, jumlah bagian, pembaca detail, serta jumlah tabel, grafik, diagram alur, dan gambar;
 - kartu Daftar isi yang menaut ke setiap judul bagian, termasuk detail dan lampiran.
 
-Di mode terang dan di PDF, isi halaman berada di latar lavender muda. Kotak jawaban, tabel, grafik, dan alur berada di kartu putih. Di mode gelap hanya sampulnya yang bergaya deck, dan warna gelap halaman tetap seperti biasa. Di PDF, sampul mengisi halaman pertama. Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tidak berubah menjadi `MS`.
+Di mode terang, isi halaman berada di latar lavender muda. Kotak jawaban, tabel, grafik, dan alur berada di kartu putih. Di mode gelap hanya sampulnya yang bergaya deck, dan warna gelap halaman tetap seperti biasa. Di PDF, latarnya putih, kartunya tanpa bayangan, dan sampul mengisi halaman pertama. Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tidak berubah menjadi `MS`.
 
 Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor: satu tautan untuk setiap bagian bernomor, lalu tautan ke detail dan lampiran. Isinya diambil dari judul bagian, jadi tulis judul bagian yang pendek.
 
@@ -193,7 +193,7 @@ print(buat_laporan(isi_json, "uji-cache", pdf=True))
 | `GAGAL ... tulis 2 sampai 5 komponen` | Diagram alur terlalu besar untuk satu baris kotak. | Gambar diagramnya sendiri sebagai SVG, lalu pakai blok `gambar`. |
 | `GAGAL ... tabel.live: angka dari sistem yang sedang berjalan butuh sumber` | `sumber` kosong, atau `dibaca` tidak berformat `YYYY-MM-DD HH:MM`. | Tulis nama sumber beserta instance-nya, dan jam angka itu dibaca, misalnya `"2026-12-13 09:40"`. |
 | `PERINGATAN ... sel berisi angka tanpa satuan` | Sel tabel berisi angka saja, misalnya `820`, walaupun satuannya ada di judul kolom. | Tulis satuannya di sel, misalnya `"820 ms"`. Kolom nomor urut diberi judul `#` supaya tidak ikut diperiksa. |
-| Halaman tampil gelap, dan hanya sampulnya yang bergaya deck | Perangkat pembaca memakai mode gelap. | Ini disengaja. Latar lavender dan kartu putih hanya dipakai di mode terang. PDF selalu memakai mode terang. |
+| Halaman tampil gelap, dan hanya sampulnya yang bergaya deck | Perangkat pembaca memakai mode gelap. | Ini disengaja. Latar lavender dan kartu putih hanya dipakai di mode terang. PDF selalu memakai warna terang dengan latar putih. |
 | Label sumbu grafik garis bertumpuk beberapa baris di ponsel | Label tidak pernah disembunyikan. Label yang akan menabrak tetangganya pindah ke baris berikutnya. | Pakai label pendek. Untuk 12 bulan, nama lengkap butuh sampai 4 baris di layar sempit, sedangkan singkatan tiga huruf seperti `Jan` cukup 2 baris. |
 
 ## Halaman terkait
