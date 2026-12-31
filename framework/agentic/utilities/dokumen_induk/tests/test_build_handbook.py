@@ -144,13 +144,23 @@ def read(site: Path, name: str) -> str:
     return (site / name).read_text(encoding="utf-8")
 
 
+def cover_of(text: str) -> str:
+    return text[text.index('<header class="dk-cover">') : text.index("</header>")]
+
+
+def chips_of(cover: str) -> list[str]:
+    return re.findall(r'<span class="dk-chip[^"]*">([^<]+)</span>', cover)
+
+
 def test_a_page_reads_in_the_fixed_order(site):
     text = read(site, "overview.html")
     marks = [
         '<nav class="top"',
-        '<p class="kicker"><span class="num">1</span><span>Start here</span>',
-        "<h1>What Tanam Kota does and what runs it</h1>",
-        '<p class="lead">This page explains',
+        '<header class="dk-cover">',
+        '<p class="dk-ck"><span>Page 1 of 4</span><span>Start here</span></p>',
+        '<h1 class="dk-h">What Tanam Kota does and what runs it</h1>',
+        '<p class="dk-sub">This page explains',
+        '<nav class="dk-toc" aria-label="Contents">',
         '<h2 id="short">In short</h2>',
         '<nav class="path" aria-label="Read in this order">',
         "<summary>About this page: date, sources, how current it is</summary>",
@@ -165,6 +175,89 @@ def test_a_page_reads_in_the_fixed_order(site):
     ]
     places = [text.index(mark) for mark in marks]
     assert places == sorted(places)
+    assert text.count("<h1") == 1
+
+
+def test_the_cover_names_the_page_date_and_what_it_holds(site):
+    cover = cover_of(read(site, "overview.html"))
+
+    assert chips_of(cover) == ["As of 2026-12-20", "2 sections", "3 words explained"]
+    assert '<span class="dk-chip">As of 2026-12-20</span>' in cover
+
+
+def test_the_contents_link_every_heading_of_the_page_in_order(site):
+    text = read(site, "overview.html")
+
+    links = re.findall(r'<li><a href="#([^"]+)">([^<]+)</a></li>', cover_of(text))
+    assert links == [
+        ("s-1", "1. What gardeners can do"),
+        ("s-2", "2. The parts of the system"),
+        ("appendix", "A. Earlier versions and references"),
+        ("history", "Change history"),
+    ]
+    places = [text.index(f'id="{anchor}"') for anchor, _ in links]
+    assert places == sorted(places)
+
+
+def test_a_short_page_gets_a_short_cover(tmp_path):
+    build(spec(page(history=[])), tmp_path, tmp_path / "out")
+    cover = cover_of((tmp_path / "out" / "overview.html").read_text(encoding="utf-8"))
+
+    assert '<p class="dk-ck"><span>Page 1 of 1</span></p>' in cover
+    assert chips_of(cover) == ["As of 2026-12-20", "1 section"]
+    assert re.findall(r'href="#([^"]+)"', cover) == ["s-1"]
+
+
+def test_every_cover_link_lands_on_a_heading_of_its_own_page(site):
+    for name in ("index.html", "glossary.html", "overview.html", "booking-flow.html"):
+        text = read(site, name)
+        for anchor in re.findall(r'href="#([^"]+)"', cover_of(text)):
+            assert re.search(f'<section id="{anchor}"[^>]*><h2', text), (name, anchor)
+
+
+def test_cover_text_is_escaped(tmp_path):
+    data = spec(
+        page(
+            title="<i>Title</i>",
+            group="<u>Group</u>",
+            sections=[{"title": "<s>Parts</s>", "blocks": [{"p": "Text."}]}],
+        )
+    )
+    build(data, tmp_path, tmp_path / "out")
+    cover = cover_of((tmp_path / "out" / "overview.html").read_text(encoding="utf-8"))
+
+    assert "<i>" not in cover and "<u>" not in cover and "<s>" not in cover
+    assert '<h1 class="dk-h">&lt;i&gt;Title&lt;/i&gt;</h1>' in cover
+    assert "<span>&lt;u&gt;Group&lt;/u&gt;</span>" in cover
+    assert '<a href="#s-1">1. &lt;s&gt;Parts&lt;/s&gt;</a>' in cover
+
+
+def test_the_deck_colors_apply_in_light_mode_and_print_and_the_cover_always():
+    css = bh.CSS
+    light = "@media (prefers-color-scheme:light),print{"
+    deck = css[css.index(light) :]
+
+    assert "background:#f4f4f8" in deck and "figure{background:#fff" in deck
+    assert css.index(".dk-cover{") < css.index(light)
+    assert css.index(bh.DECK_CSS) > css.index(bh.simulator.STYLE)
+    assert "@media (prefers-color-scheme:dark)" not in css[css.index(".dk-cover{") :]
+    assert "@media print{html,body{background:#fff}.dk-cover{break-after:page" in css
+
+
+def test_the_top_bar_pager_and_search_box_stay_off_paper():
+    css = bh.CSS
+    hidden = css.rindex("@media print{.top,.pager,.find{display:none}}")
+
+    assert hidden > css.index(".top{display:flex")
+    assert hidden > css.index(".pager{display:flex")
+
+
+def test_the_contents_card_is_never_cut():
+    assert "max-height" not in bh.DECK_CSS and "overflow" not in bh.DECK_CSS
+
+
+def test_table_headers_keep_their_letters_so_units_stay_readable():
+    assert "text-transform:uppercase" not in bh.DECK_LIGHT
 
 
 def test_the_reading_path_links_each_section_then_the_appendix(site):
@@ -247,7 +340,7 @@ def test_text_is_escaped_and_unsafe_links_stay_text(tmp_path):
 
     assert errors == []
     assert any("tautan 'javascript:alert(1'" in warning for warning in warnings)
-    assert "<h1>&lt;script&gt;alert(1)&lt;/script&gt;</h1>" in text
+    assert '<h1 class="dk-h">&lt;script&gt;alert(1)&lt;/script&gt;</h1>' in text
     assert 'href="javascript' not in text
     assert '<a href="on-call.html#s-1">this</a>' in text
     assert '<a href="../a.html">up</a>' in text
@@ -916,6 +1009,9 @@ def test_personal_reports_only_go_to_the_local_index(tmp_path):
     assert "Team report" in shared and "My own notes" not in shared
     assert "Team report" in local and "My own notes" in local
     assert "keep index-local.html out of git" in local
+    assert "1 report" in chips_of(cover_of(shared))
+    assert "2 reports" in chips_of(cover_of(local))
+    assert "<span>Handbook</span><span>Local copy</span>" in cover_of(local)
 
 
 @needs_git
@@ -955,8 +1051,24 @@ def test_the_index_counts_pages_and_reports(site, tmp_path):
     build(spec(), tmp_path, tmp_path / "out")
     one = (tmp_path / "out" / "index.html").read_text(encoding="utf-8")
 
-    assert "As of 2026-12-20. 1 page and 0 reports." in one
-    assert "As of 2026-12-20. 4 pages and 2 reports." in read(site, "index.html")
+    assert chips_of(cover_of(one)) == ["As of 2026-12-20", "1 page", "0 reports"]
+    assert chips_of(cover_of(read(site, "index.html"))) == [
+        "As of 2026-12-20",
+        "4 pages",
+        "2 reports",
+        "1 picture",
+        "10 words",
+    ]
+
+
+def test_the_index_cover_lists_its_parts(site):
+    cover = cover_of(read(site, "index.html"))
+
+    assert '<p class="dk-ck"><span>Handbook</span></p>' in cover
+    assert '<h1 class="dk-h">Tanam Kota system handbook</h1>' in cover
+    assert '<p class="dk-sub">How the Tanam Kota plot-booking system works' in cover
+    links = re.findall(r'href="#([^"]+)"', cover)
+    assert links == ["pages", "reports", "media", "words"]
 
 
 def test_the_index_lists_reports_with_searchable_text(site):
@@ -978,11 +1090,19 @@ def test_the_glossary_groups_terms_by_page(site):
         '<span class="lbl">Everyday comparison:</span> Like the occupied sign' in text
     )
     assert '<a href="booking-flow.html">Back to page 2</a>' in text
+    cover = cover_of(text)
+    assert chips_of(cover) == ["As of 2026-12-20", "10 words", "from 4 pages"]
+    assert re.findall(r'href="#([^"]+)"', cover)[0] == "g-overview"
 
 
 def test_each_picture_gets_a_page_that_explains_it(site):
     text = read(site, "media/plot-map.html")
 
+    cover = cover_of(text)
+    assert '<p class="dk-ck"><span>Picture</span></p>' in cover
+    assert '<h1 class="dk-h">Map of the plots at Kebun Melati</h1>' in cover
+    assert chips_of(cover) == ["2026-11-02", "Used on 1 page"]
+    assert "dk-toc" not in cover
     for label in ("What it is for", "What you can see", "When it is used", "Used on"):
         assert f"<dt>{label}</dt>" in text
     assert 'src="../../contoh/pictures/plot-map.svg"' not in text

@@ -1,6 +1,6 @@
 ---
 name: dokumen-induk
-description: Membuat dokumen induk (system handbook) sebuah sistem sebagai halaman HTML bernomor yang selalu dibaca dengan urutan sama - judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. index.html mendaftar semua halaman, laporan HTML dan PDF dari folder laporan, gambar dan video, dan istilah, dan semuanya bisa dicari. Setiap halaman mencatat commit kode yang dijelaskannya; build memberi tanda pada halaman yang kodenya sudah berubah dan menyimpan versi lama di archive/. Halaman bisa memuat gambar alur yang titiknya bergerak mengikuti lalu lintas yang diukur, simulasi kapasitas yang menunjukkan tahap yang macet serta input dan output terbesar, dan gambar topologi yang menunjukkan berapa salinan setiap komponen berjalan. Pakai setiap kali pengguna meminta dokumen induk, handbook sistem, dokumentasi arsitektur, atau "dokumen yang menjelaskan cara sistem ini bekerja", juga bila pengguna meminta daftar semua laporan yang bisa dicari atau glossary untuk pemula. Model hanya mengisi handbook.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; cek commit dan arsip butuh git.
+description: Membuat dokumen induk (system handbook) sebuah sistem sebagai halaman HTML bernomor bergaya deck presentasi yang selalu dibaca dengan urutan sama - judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. index.html mendaftar semua halaman, laporan HTML dan PDF dari folder laporan, gambar dan video, dan istilah, dan semuanya bisa dicari. Setiap halaman mencatat commit kode yang dijelaskannya; build memberi tanda pada halaman yang kodenya sudah berubah dan menyimpan versi lama di archive/. Halaman bisa memuat gambar alur yang titiknya bergerak mengikuti lalu lintas yang diukur, simulasi kapasitas yang menunjukkan tahap yang macet serta input dan output terbesar, dan gambar topologi yang menunjukkan berapa salinan setiap komponen berjalan. Pakai setiap kali pengguna meminta dokumen induk, handbook sistem, dokumentasi arsitektur, atau "dokumen yang menjelaskan cara sistem ini bekerja", juga bila pengguna meminta daftar semua laporan yang bisa dicari atau glossary untuk pemula. Model hanya mengisi handbook.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; cek commit dan arsip butuh git.
 ---
 
 # Dokumen induk sistem
@@ -28,6 +28,16 @@ Aturan ini berasal dari permintaan pengguna sendiri. Ikuti semuanya setiap kali 
 13. **Sistem dengan banyak komponen diberi gambar topologi.** Blok `topology` mendaftar apa yang berjalan per lapisan dan berapa salinannya. Sebut asal daftar itu di `source`, misalnya file deploy dan tanggal membacanya.
 14. **Kalimat pendek dan langsung.** Satu ide per kalimat, di bawah 30 kata, tanpa em dash.
 15. **Jangan menulis password, token, kunci API, alamat server pribadi, atau nama orang** di halaman mana pun.
+
+## Tampilan halaman
+
+Tampilan halamannya bergaya deck presentasi, sama dengan laporan_html, dan isinya tidak berubah karena tampilan ini:
+
+- Setiap halaman bernomor dibuka dengan sampul gelap berisi nomor halaman dan `group`, judul, `lead`, dan chip. Chip berisi tanggal, jumlah bagian, dan jumlah istilah bila halaman itu punya istilah. Kartu Contents di sampul menaut ke setiap bagian, lampiran, dan riwayat perubahan.
+- Sampul `index.html` berisi `title`, `about`, dan chip berisi tanggal, jumlah halaman dan laporan, serta jumlah gambar, video, dan istilah yang ada. Kartu Contents-nya menaut ke setiap daftar di halaman itu. `glossary.html` dan halaman setiap gambar dan video juga punya sampul.
+- Di mode terang, isi halaman berada di latar lavender muda, dengan ringkasan, tabel, gambar, alur, topologi, dan simulasi di kartu putih.
+- Saat dicetak, latarnya putih, kartunya diberi garis tepi tipis, dan sampul mengisi halaman pertama. Navigasi atas, tombol halaman sebelumnya dan berikutnya, serta kotak pencarian tidak ikut tercetak.
+- Di mode gelap hanya sampulnya yang bergaya deck.
 
 ## Langkah
 

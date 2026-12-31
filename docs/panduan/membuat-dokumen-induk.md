@@ -1,6 +1,6 @@
 # Membuat dokumen induk sistem
 
-Utility `dokumen_induk` menyusun dokumen induk (system handbook) sebuah sistem: beberapa halaman HTML bernomor yang menjelaskan cara sistem itu bekerja. Setiap halaman dibaca dengan urutan yang sama: judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. `index.html` menjadi pintu masuk. Halaman itu mendaftar semua halaman sesuai urutan baca, laporan HTML dan PDF tim, gambar dan video, dan istilah, dan semuanya bisa dicari. `glossary.html` menjelaskan setiap istilah untuk pemula.
+Utility `dokumen_induk` menyusun dokumen induk (system handbook) sebuah sistem: beberapa halaman HTML bernomor yang menjelaskan cara sistem itu bekerja. Setiap halaman dibaca dengan urutan yang sama: judul, satu kalimat tujuan, ringkasan, jalur baca bernomor, lalu isi. `index.html` menjadi pintu masuk. Halaman itu mendaftar semua halaman sesuai urutan baca, laporan HTML dan PDF tim, gambar dan video, dan istilah, dan semuanya bisa dicari. `glossary.html` menjelaskan setiap istilah untuk pemula. Tampilannya bergaya deck presentasi, sama dengan [laporan HTML](membuat-laporan-html.md): setiap halaman dibuka dengan sampul gelap berisi judul, chip, dan daftar isi.
 
 Halaman bisa memuat gambar alur yang titiknya bergerak mengikuti lalu lintas yang diukur, simulasi kapasitas yang menunjukkan tahap yang macet, dan gambar topologi yang menunjukkan berapa salinan setiap komponen berjalan. Setiap halaman juga mencatat commit kode yang dijelaskannya. Build memberi tanda pada halaman yang kodenya sudah berubah sejak commit itu, dan menyimpan versi lama halaman di `archive/`.
 
@@ -77,6 +77,19 @@ Langkah ini membangun contoh dokumen induk untuk sistem fiktif Tanam Kota, supay
 5. Buka halaman "How a plot booking moves through the system". Di simulasi kapasitas, ubah **Reminder workers** dari 2 menjadi 30. Kalimat di atas simulasi berubah dari tahap yang macet menjadi "Nothing waits with these values."
 
 Untuk dokumen indukmu sendiri, buat folder di repository sistemmu, misalnya `docs/handbook/`. Salin `contoh/handbook.json` ke folder itu, isi, lalu jalankan perintah yang sama dengan path file itu tanpa `-o`. Halaman ditulis di sebelah `handbook.json`.
+
+## Tampilan halaman
+
+Setiap halaman dibuka dengan sampul gelap. Sampul halaman bernomor berisi:
+
+- nomor halaman dan `group`, sebagai tulisan kecil di atas judul;
+- judul, lalu `lead` di bawahnya;
+- chip berisi tanggal, jumlah bagian, dan jumlah istilah bila halaman itu punya istilah;
+- kartu Contents yang menaut ke setiap bagian, lampiran, dan riwayat perubahan.
+
+Sampul `index.html` berisi `title`, `about`, dan chip berisi tanggal, jumlah halaman dan laporan, serta jumlah gambar, video, dan istilah yang ada. Kartu Contents-nya menaut ke setiap daftar di halaman itu. `glossary.html` dan halaman setiap gambar dan video juga punya sampul.
+
+Di mode terang, isi halaman berada di latar lavender muda. Ringkasan, tabel, gambar, alur, topologi, dan simulasi berada di kartu putih. Di mode gelap hanya sampulnya yang bergaya deck, dan warna gelap halaman tetap seperti biasa. Saat dicetak, latarnya putih, kartunya diberi garis tepi tipis, dan sampul mengisi halaman pertama. Navigasi atas, tombol halaman sebelumnya dan berikutnya, serta kotak pencarian tidak ikut tercetak.
 
 ## Isi handbook.json
 
@@ -212,6 +225,7 @@ Kedua fungsi mengembalikan teks dan tidak melempar exception. `handbook.json` ha
 | Halaman bertanda "This page may be out of date." | Ada commit baru di `paths` sejak commit di `describes`. | Baca perubahan kodenya, perbarui halamannya, lalu ganti `describes.commit`. |
 | Halaman menulis "not checked, because the repository folder is not on this computer" | `path` di `repos` tidak ditemukan dari folder `handbook.json`. | Perbaiki path relatifnya, atau clone repo itu ke path tersebut. |
 | `PERINGATAN ... config lokal repository-nya menyetel program yang bisa ikut jalan saat git fetch, jadi fetch tidak dijalankan: core.sshcommand.` | Config lokal repo (`.git/config`) berisi kunci yang menjalankan program saat fetch. Repo yang disalin dari arsip bisa membawa kunci seperti ini. | Jika kunci itu kamu setel sendiri, jalankan `git pull` di repo itu, lalu build tanpa `--fetch`. Jika bukan, hapus kuncinya dengan `git config --local --unset NAMA_KUNCI`. |
+| Halaman tampil gelap, dan hanya sampulnya yang bergaya deck | Perangkat pembaca memakai mode gelap. | Ini disengaja. Latar lavender dan kartu putih hanya dipakai di mode terang. Saat dicetak, halaman selalu memakai warna terang dengan latar putih. |
 | Titik di gambar alur tidak bergerak | Perangkat pembaca diatur untuk mengurangi gerakan, jadi titiknya diam sampai **Play** ditekan. | Tekan **Play**. |
 | Gambar alur bisa digeser ke samping di ponsel | Gambar diperkecil paling banyak sampai 86% dari ukuran aslinya, supaya teksnya tetap terbaca. | Geser gambar di dalam bingkainya, atau baca daftar bernomor di bawahnya, yang berisi angka yang sama. |
 

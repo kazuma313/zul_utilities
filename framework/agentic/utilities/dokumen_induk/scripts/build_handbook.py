@@ -17,6 +17,13 @@ folder library yang bisa dicari, halaman untuk setiap gambar dan video, dan
 umur setiap halaman. Laporan pribadi hanya masuk ke index-local.html, yang
 harus ada di .gitignore. glossary.html berisi istilah untuk pemula.
 
+Tampilannya bergaya deck presentasi, sama dengan laporan_html. Setiap halaman
+dibuka dengan sampul gelap berisi kicker, judul, kalimat pembuka, chip berisi
+tanggal dan jumlah isi, dan kartu Contents yang menaut ke setiap judul bagian.
+Di mode terang, isinya berada di kartu putih di atas latar lavender muda. Saat
+dicetak, latarnya putih dan kartunya diberi garis tepi tipis. Di mode gelap
+hanya sampulnya yang bergaya deck. Isinya tidak berubah karena tampilan ini.
+
 Label halaman berbahasa Inggris. Hanya library standar Python. Kode keluar:
 0 berhasil, 1 isi perlu diperbaiki, 2 handbook.json tidak bisa dibaca.
 """
@@ -1057,6 +1064,44 @@ def _document(
     )
 
 
+def _cover(
+    kicker: list[str],
+    title: str,
+    lead: str,
+    first: str | None,
+    counts: list[str],
+    contents: list[tuple[str, str]],
+) -> str:
+    """Sampul gelap gaya deck: kicker, judul, kalimat pembuka, chip, lalu kartu isi.
+
+    `lead` sudah berupa HTML dari inline(), teks lainnya di-escape di sini. Chip
+    putih berisi `first`, biasanya tanggal. Kartu Contents hanya dibuat jika
+    halaman punya judul bagian untuk ditaut.
+    """
+    marks = "".join(f"<span>{escape(part)}</span>" for part in kicker)
+    sub = f'<p class="dk-sub">{lead}</p>' if lead else ""
+    chips = [f'<span class="dk-chip">{escape(first)}</span>'] if first else []
+    chips += [f'<span class="dk-chip g">{escape(text)}</span>' for text in counts]
+    toc = ""
+    if contents:
+        items = "".join(
+            f'<li><a href="{href}">{escape(text)}</a></li>' for href, text in contents
+        )
+        toc = (
+            '<nav class="dk-toc" aria-label="Contents"><p class="t">Contents</p>'
+            f"<ol>{items}</ol></nav>"
+        )
+    return (
+        f'<header class="dk-cover"><div class="dk-cl"><p class="dk-ck">{marks}</p>'
+        f'<h1 class="dk-h">{escape(title)}</h1>{sub}'
+        f'<div class="dk-chips">{"".join(chips)}</div></div>{toc}</header>'
+    )
+
+
+def _count(number: int, word: str) -> str:
+    return f"{number} {word}{'' if number == 1 else 's'}"
+
+
 def render_page(plan: Plan, page, number: int, sign: str, versions, terms) -> str:
     """Satu halaman bernomor dengan urutan baca yang tetap."""
     spec = plan.spec
@@ -1073,20 +1118,38 @@ def render_page(plan: Plan, page, number: int, sign: str, versions, terms) -> st
         for n, s in enumerate(page["sections"], 1)
     )
     appendix = _appendix(page, versions, ctx)
-    group = f"<span>{escape(page['group'])}</span>" if page.get("group") else ""
+    words = len(terms.get(page["slug"], []))
+    kicker = [f"Page {number} of {len(pages)}"]
+    if page.get("group"):
+        kicker.append(page["group"])
+    counts = [_count(len(page["sections"]), "section")]
+    if words:
+        counts.append(f"{_count(words, 'word')} explained")
+    contents = [
+        (f"#s-{n}", f"{n}. {s['title']}") for n, s in enumerate(page["sections"], 1)
+    ]
+    if appendix:
+        contents.append(("#appendix", f"A. {APPENDIX}"))
+    if page.get("history"):
+        contents.append(("#history", "Change history"))
     body = "".join(
         [
             _top(number, len(pages), before, after),
-            f'<p class="kicker"><span class="num">{number}</span>{group}</p>',
-            f"<h1>{escape(page['title'])}</h1>",
-            f'<p class="lead">{inline(page["lead"])}</p>',
+            _cover(
+                kicker,
+                page["title"],
+                inline(page["lead"]),
+                f"As of {as_of}",
+                counts,
+                contents,
+            ),
             '<section class="short" aria-labelledby="short"><h2 id="short">In short'
             "</h2><ul>"
             + "".join(f"<li>{inline(s)}</li>" for s in page["summary"])
             + "</ul></section>",
             _stale(fresh),
             _path(page, bool(appendix)),
-            _about(page, as_of, fresh, len(terms.get(page["slug"], []))),
+            _about(page, as_of, fresh, words),
             sections,
             appendix,
             _history(page.get("history") or []),
@@ -1276,29 +1339,41 @@ def render_index(plan: Plan, local: bool) -> str:
     spec = plan.spec
     ctx = Context(plan.folder, plan.out, plan.out, plan.media)
     reports = len(plan.team) + (len(plan.local) if local else 0)
-    parts = [f"<h1>{escape(spec['title'])}</h1>"]
-    if spec.get("about"):
-        parts.append(f'<p class="lead">{inline(spec["about"])}</p>')
-    pages = len(spec["pages"])
-    parts.append(
-        f'<p class="meta">As of {escape(spec["as_of"])}. {pages} page'
-        f'{"s" if pages != 1 else ""} and {reports} report{"s" if reports != 1 else ""}.'
-        "</p>"
-    )
+    kinds = [MEDIA_KINDS[_suffix(item)] for item in plan.media.values()]
+    words = len(spec.get("glossary") or [])
+    counts = [_count(len(spec["pages"]), "page"), _count(reports, "report")]
+    counts += [
+        _count(kinds.count(kind), kind.lower())
+        for kind in ("Picture", "Video")
+        if kind in kinds
+    ]
+    if words:
+        counts.append(_count(words, "word"))
+    sections = [
+        ("pages", "Read in this order", _index_pages(spec)),
+        ("reports", "Reports", _index_reports(plan, local, ctx)),
+        ("media", "Pictures and videos", _index_media(plan, ctx)),
+        ("words", "Words", _index_words(spec)),
+        ("fresh", "How current each page is", _index_fresh(plan)),
+    ]
+    parts = [
+        _cover(
+            ["Handbook", "Local copy"] if local else ["Handbook"],
+            spec["title"],
+            inline(spec["about"]) if spec.get("about") else "",
+            f"As of {spec['as_of']}",
+            counts,
+            [(f"#{anchor}", title) for anchor, title, html in sections if html],
+        )
+    ]
     if local:
         parts.append(
             '<p class="note">This copy also lists your own reports. It is meant for '
             "this computer only, so keep index-local.html out of git.</p>"
         )
-    parts += [
-        _find("Find a document", "Words from a title, a topic, or the text"),
-        _index_pages(spec),
-        _index_reports(plan, local, ctx),
-        _index_media(plan, ctx),
-        _index_words(spec),
-        _index_fresh(plan),
-        FOOT,
-    ]
+    parts.append(_find("Find a document", "Words from a title, a topic, or the text"))
+    parts += [html for _, _, html in sections]
+    parts.append(FOOT)
     return _document(
         spec, spec["title"], "".join(parts), "", f"<script>{SEARCH}</script>"
     )
@@ -1434,12 +1509,27 @@ def _state(entry) -> str:
 def render_glossary(plan: Plan, terms: dict) -> str:
     """Istilah untuk pemula, dikelompokkan per halaman yang memakainya."""
     spec = plan.spec
+    used = [
+        (number, page)
+        for number, page in enumerate(spec["pages"], 1)
+        if terms.get(page["slug"])
+    ]
     parts = [
         '<nav class="top" aria-label="Pages"><a href="index.html">All documents</a></nav>',
-        f"<h1>Words used in {escape(spec['title'])}</h1>",
-        (
-            '<p class="lead">Each word has a plain meaning, an everyday comparison, '
-            "and an example from this system.</p>"
+        _cover(
+            ["Glossary"],
+            f"Words used in {spec['title']}",
+            "Each word has a plain meaning, an everyday comparison, and an example "
+            "from this system.",
+            f"As of {spec['as_of']}",
+            [
+                _count(sum(len(terms[page["slug"]]) for _, page in used), "word"),
+                f"from {_count(len(used), 'page')}",
+            ],
+            [
+                (f"#g-{page['slug']}", f"Page {number}. {page['title']}")
+                for number, page in used
+            ],
         ),
         _find("Find a word", "A word or part of its meaning"),
     ]
@@ -1504,8 +1594,16 @@ def render_media(plan: Plan, item: dict) -> str:
     facts = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
     body = (
         '<nav class="top" aria-label="Pages"><a href="../index.html">All documents</a>'
-        f'</nav><p class="kicker">{kind}</p><h1>{escape(item["title"])}</h1>'
-        f'<figure class="media">{_shown(item, ctx)}</figure>'
+        "</nav>"
+        + _cover(
+            [kind],
+            item["title"],
+            "",
+            item.get("date"),
+            [f"Used on {_count(len(used), 'page')}"],
+            [],
+        )
+        + f'<figure class="media">{_shown(item, ctx)}</figure>'
         f'<dl class="facts">{facts}</dl>{FOOT}'
     )
     head = f'<meta name="description" content="{escape(_plain(item["purpose"]))}">'
@@ -1586,9 +1684,93 @@ DARK = (
     "--text-2:#a3abb4;--border:#363c43;--accent:#6aaef5;--accent-soft:#1b2a3c;"
     "--warn:#f2bd5c;--warn-line:#c98a2a;--warn-soft:#2a2113;--edge:#7d8996"
 )
+
+# ---------------------------------------------------------------------------
+# Tampilan deck
+# ---------------------------------------------------------------------------
+#
+# Warna dan ukuran sampul sama dengan laporan_html, supaya laporan dan
+# dokumen induk terlihat satu keluarga. Halaman ini hanya 46rem, jadi
+# kartu Contents selalu berada di bawah judul dan tidak terpotong.
+#
+# Gaya terang hanya berlaku di mode terang dan saat dicetak. Mode gelap
+# tetap memakai warnanya sendiri, dan hanya sampulnya yang berubah.
+
+DECK_TEXT_FONT = (
+    '"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans",sans-serif'
+)
+DECK_TITLE_FONT = (
+    '"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif'
+)
+DECK_SHADOW = "0 1px 2px rgba(20,22,40,.06),0 6px 18px rgba(20,22,40,.05)"
+DECK_COVER = (
+    ".dk-cover{display:flex;flex-direction:column;gap:26px;margin:18px 0 26px;"
+    "padding:40px 44px 36px;border-radius:14px;color:#fff;line-height:1.45;"
+    f"font-family:{DECK_TEXT_FONT};background:#12141f;background-image:"
+    "radial-gradient(520px 420px at 86% 14%,rgba(98,74,210,.55),transparent 70%),"
+    "radial-gradient(520px 360px at 8% 100%,rgba(40,96,190,.45),transparent 70%),"
+    "radial-gradient(480px 300px at 60% 96%,rgba(16,140,110,.30),transparent 70%);"
+    "box-shadow:0 2px 12px rgba(0,0,0,.14);-webkit-print-color-adjust:exact;"
+    "print-color-adjust:exact}.dk-cl{min-width:0}"
+    ".dk-ck{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;"
+    "font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;"
+    "color:#c9cbe0}.dk-ck::before{content:'';flex:none;width:6px;height:6px;"
+    "border-radius:50%;background:#5b78ff}"
+    ".dk-ck span+span{padding-left:10px;border-left:1px solid rgba(255,255,255,.28)}"
+    f".dk-cover .dk-h{{margin:26px 0 0;font-family:{DECK_TITLE_FONT};font-size:36px;"
+    "line-height:1.12;font-weight:800;letter-spacing:-.02em;color:#fff;"
+    "text-wrap:balance}"
+    ".dk-sub{max-width:600px;margin:14px 0 0;font-size:15px;color:#d7d9ea}"
+    ".dk-sub a{color:#fff}"
+    ".dk-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}"
+    ".dk-chip{padding:6px 11px;border-radius:8px;background:#fff;color:#12131a;"
+    "font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}"
+    ".dk-chip.g{background:rgba(255,255,255,.12);color:#e7e8f3;font-weight:500}"
+    ".dk-toc{padding:14px 16px;border:1px solid rgba(255,255,255,.14);"
+    "border-radius:12px;background:rgba(255,255,255,.06)}"
+    ".dk-toc .t{margin:0 0 6px;font-size:10px;font-weight:600;letter-spacing:.14em;"
+    "text-transform:uppercase;color:#c9cbe0}"
+    ".dk-toc ol{margin:0;padding:0;list-style:none}"
+    ".dk-toc li{padding:5px 0;border-top:1px solid rgba(255,255,255,.10);"
+    "font-size:13px;line-height:1.4}.dk-toc li:first-child{border-top:0}"
+    ".dk-toc a{color:#eef0fa;font-weight:500;text-decoration:none}"
+    ".dk-toc a:hover,.dk-toc a:focus-visible{text-decoration:underline}"
+    "@media (max-width:600px){.dk-cover{gap:22px;padding:30px 24px}"
+    ".dk-cover .dk-h{margin-top:22px;font-size:30px}}"
+    "@media (max-width:420px){.dk-cover{padding:22px 16px;border-radius:12px}"
+    ".dk-cover .dk-h{margin-top:18px;font-size:24px}.dk-toc{padding:10px 12px}}"
+)
+DECK_LIGHT = (
+    ":root{--panel:#fff;--text-1:#12131a;--accent:#2f4fd0;--accent-soft:#e8ebfb}"
+    "html{background:#e6e8ef}"
+    f"body{{font-family:{DECK_TEXT_FONT};background:#f4f4f8;background-image:"
+    "radial-gradient(900px 500px at 100% 0%,#eceaf8 0%,transparent 60%);"
+    "background-attachment:fixed}"
+    f"h2,h3{{font-family:{DECK_TITLE_FONT};letter-spacing:-.01em}}"
+    "h2{font-size:25px;line-height:1.25;margin-top:40px;padding:22px 0 0;"
+    "border-top:1px solid #e3e5ec}"
+    "h2::before{content:'';display:inline-block;width:7px;height:7px;"
+    "margin-right:10px;border-radius:50%;background:#3f5bd9;vertical-align:middle;"
+    "position:relative;top:-3px}"
+    ".short h2{padding:0;border:0}.short h2::before{content:none}"
+    f".short,details.about,.wrap,figure{{background:#fff;border-radius:12px;"
+    f"box-shadow:{DECK_SHADOW}}}details.about{{border:0}}"
+    "figure{padding:14px 16px}.sim{border-color:#e3e5ec;border-radius:12px}"
+    "figure .wrap{box-shadow:none;border:1px solid #e3e5ec}"
+    ".wrap caption{padding:12px 14px 8px}.path a{background:#fff}"
+    "th{color:#3a3f52;font-size:12.5px;font-weight:600}"
+    "td,th{border:0;border-bottom:1px solid #eef0f4}th{border-bottom-color:#e3e5ec}"
+    "tr:last-child td{border-bottom:0}td+td,th+th{border-left:1px solid #f1f2f6}"
+)
+DECK_CSS = (
+    f"{DECK_COVER}@media (prefers-color-scheme:light),print{{{DECK_LIGHT}}}"
+    "@media print{html,body{background:#fff}.dk-cover{break-after:page;"
+    "box-shadow:none}.short,details.about,.wrap,figure{box-shadow:none;"
+    "border:1px solid #e3e5ec}}"
+)
 CSS = (
     ":root{" + LIGHT + "}@media (prefers-color-scheme:dark){:root{" + DARK + "}}"
-    "@media print{:root{" + LIGHT + "}.top,.pager,.find{display:none}}"
+    "@media print{:root{" + LIGHT + "}}"
     "*{box-sizing:border-box}[hidden]{display:none!important}"
     "body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:46rem;"
     "margin:0 auto;padding:12px 18px 40px;color:var(--text-1);"
@@ -1598,15 +1780,11 @@ CSS = (
     "font-size:14px;padding:6px 0 10px;border-bottom:1px solid var(--border)}"
     ".top .count{color:var(--text-2);font-variant-numeric:tabular-nums}"
     ".top .step{display:flex;gap:14px;margin-left:auto}"
-    ".kicker{display:flex;align-items:center;gap:8px;margin:28px 0 0;"
-    "color:var(--text-2);font-size:15px}"
     ".num{display:inline-block;min-width:1.7em;padding:0 .45em;border-radius:.85em;"
     "background:var(--accent-soft);color:var(--accent);font-weight:650;"
     "text-align:center;font-variant-numeric:tabular-nums}a .num{margin-right:8px}"
-    "h1{font-size:30px;line-height:1.2;margin:6px 0 10px}"
     "h2{font-size:21px;line-height:1.3;margin:44px 0 10px}"
     "h3{font-size:17px;line-height:1.35;margin:28px 0 6px}"
-    ".lead{font-size:19px;line-height:1.5;margin:0 0 18px}"
     ".short{background:var(--panel);border-radius:12px;padding:12px 20px 14px;"
     "margin:18px 0}.short h2{font-size:14px;color:var(--text-2);margin:0 0 4px}"
     ".short ul{margin:0;padding-left:20px}.short li{margin:5px 0}"
@@ -1669,6 +1847,10 @@ CSS = (
     ".foot{margin-top:30px;font-size:13px;color:var(--text-2)}"
     + diagrams.STYLE
     + simulator.STYLE
+    + DECK_CSS
+    # Aturan ini harus paling akhir, karena .top dan .pager di atas memakai
+    # display:flex dan akan menimpanya, sehingga keduanya ikut tercetak.
+    + "@media print{.top,.pager,.find{display:none}}"
 )
 FOOT = (
     '<p class="foot">Built by build_handbook.py from handbook.json. To change this '
