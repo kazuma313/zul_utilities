@@ -1,6 +1,6 @@
 ---
 name: laporan-html
-description: Membuat laporan teknis sebagai satu file report.html, dan report.pdf bila diminta, dengan urutan tetap - judul yang berisi jawaban, kotak jawaban untuk pimpinan atau pemilik produk, bagian bernomor, detail untuk tim teknis, lalu lampiran Istilah dan Referensi. Grafik batang dan garis, diagram alur, tabel, dan gambar tertanam di satu file, dengan warna yang aman untuk pembaca buta warna dan mengikuti mode terang atau gelap. Pakai setiap kali pengguna meminta report atau laporan hasil uji, A/B test, benchmark, perbandingan model atau pengaturan, analisa insiden, atau ringkasan pekerjaan, juga bila pengguna hanya berkata "buat report", "laporannya mana", atau "jadikan HTML". Model hanya mengisi report.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; PDF butuh Edge atau Chrome.
+description: Membuat laporan teknis sebagai satu file report.html, dan report.pdf bila diminta, dengan tampilan deck presentasi (sampul gelap berisi judul, chip, dan daftar isi; isi di kartu putih di atas latar lavender) dan urutan tetap - judul yang berisi jawaban, kotak jawaban untuk pimpinan atau pemilik produk, bagian bernomor, detail untuk tim teknis, lalu lampiran Istilah dan Referensi. Grafik batang dan garis, diagram alur, tabel, dan gambar tertanam di satu file, dengan warna yang aman untuk pembaca buta warna dan mengikuti mode terang atau gelap. Pakai setiap kali pengguna meminta report atau laporan hasil uji, A/B test, benchmark, perbandingan model atau pengaturan, analisa insiden, atau ringkasan pekerjaan, juga bila pengguna hanya berkata "buat report", "laporannya mana", atau "jadikan HTML". Model hanya mengisi report.json; skrip memeriksa isinya dengan pesan perbaikan, lalu menyusun halamannya. Hanya library standar Python; PDF butuh Edge atau Chrome.
 ---
 
 # Laporan HTML satu file
@@ -99,6 +99,13 @@ Setiap blok di `isi` berisi tepat satu kunci:
 | Sel tabel yang hanya berisi angka | tulis satuannya; kolom berjudul `#` atau `No` tidak diperiksa | peringatan |
 | Satuan dalam satu kolom tabel | satu jenis, misalnya `ms` saja | peringatan |
 | `live` tabel | `sumber` terisi dan `dibaca` berformat `YYYY-MM-DD HH:MM` | GAGAL |
+
+Tampilan halamannya bergaya deck presentasi, dan isinya tidak berubah karena tampilan ini:
+
+- Sampul gelap di bagian atas berisi pembaca bagian atas (`untuk`), judul, `tentang`, dan chip. Chip berisi tanggal, jumlah bagian, pembaca detail, serta jumlah tabel, grafik, diagram alur, dan gambar. Kartu Daftar isi di sampul menaut ke setiap judul bagian.
+- Di mode terang dan di PDF, isi halaman berada di latar lavender muda, dengan kotak jawaban, tabel, grafik, dan alur di kartu putih. Di PDF, sampul mengisi halaman pertama.
+- Di mode gelap hanya sampulnya yang bergaya deck.
+- Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tetap terbaca benar.
 
 Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor yang diambil dari judul setiap bagian, lalu tautan ke detail dan lampiran. Karena itu, tulis judul bagian yang pendek.
 

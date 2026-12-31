@@ -13,6 +13,13 @@ hanya berisi angka tanpa satuan mendapat peringatan. Setiap istilah diberi arti,
 perumpamaan sehari-hari, dan contoh dari laporan itu sendiri. Tabel berisi angka
 dari sistem yang sedang berjalan mencatat sumber dan jam angka itu dibaca.
 
+Tampilannya bergaya deck presentasi. Halaman dibuka dengan sampul gelap berisi
+judul, chip berisi tanggal dan jumlah isi, dan kartu daftar isi. Di mode terang
+dan di PDF, isinya berada di latar lavender muda, dengan tabel dan grafik di
+kartu putih membulat. Di mode gelap hanya sampulnya yang bergaya deck, dan
+warna gelap halaman tetap seperti biasa. Isi halaman tidak berubah karena
+tampilan ini.
+
 Grafik dan alur disusun dari elemen HTML beserta tabel atau versi teksnya, jadi
 hurufnya tetap terbaca dari layar 240 px sampai desktop. Gambar ditanam sebagai
 data URI, jadi hasilnya satu file yang bisa dikirim. Warnanya mengikuti mode
@@ -66,6 +73,12 @@ IMAGE_TYPES = {
 IMAGE_BYTES = 5_000_000
 DASHES = ("\u2014", "\u2013")
 DETAIL_FOR = "tim teknis"
+COVER_COUNTS = (
+    ("tabel", "tabel"),
+    ("grafik", "grafik"),
+    ("alur", "diagram alur"),
+    ("gambar", "gambar"),
+)
 MONTHS = (
     "Januari",
     "Februari",
@@ -575,8 +588,7 @@ def render_report(report: dict, folder: Path) -> str:
         '<!doctype html><html lang="id"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
         f"<title>{escape(report['judul'])}</title><style>{CSS}</style></head><body>",
-        f"<h1>{escape(report['judul'])}</h1>",
-        _meta(report),
+        _cover(report, bool(appendix)),
         _answer(report["jawaban"]),
         _path(report, bool(appendix)),
     ]
@@ -593,7 +605,12 @@ def render_report(report: dict, folder: Path) -> str:
         )
         for number, section in enumerate(details, 1):
             parts.append(
-                _section(f"Detail {number}. {section['judul']}", section, folder)
+                _section(
+                    f"Detail {number}. {section['judul']}",
+                    section,
+                    folder,
+                    f"detail-{number}",
+                )
             )
     parts.append(appendix)
     parts.append(
@@ -621,17 +638,66 @@ def _date(text: str) -> str:
     return f"{int(day)} {MONTHS[int(month) - 1]} {year}"
 
 
-def _meta(report: dict) -> str:
-    pieces = [
-        report.get("tentang"),
-        _date(report["tanggal"]) if _filled(report.get("tanggal")) else None,
-    ]
+def _cover(report: dict, appendix: bool) -> str:
+    """Sampul gelap gaya deck: kicker, judul, `tentang`, chip, lalu kartu daftar isi.
+
+    Sampul memuat semua keterangan laporan. Pembaca bagian atas ada di kicker,
+    `tentang` di bawah judul, serta tanggal dan pembaca detail di chip.
+    """
+    kicker = "Laporan"
     if _filled(report.get("untuk")):
-        pieces.append(f"untuk {report['untuk']}")
-    line = " · ".join(escape(piece) for piece in pieces if _filled(piece))
+        kicker += f" untuk {report['untuk']}"
+    about = report.get("tentang")
+    sub = f'<p class="dk-sub">{escape(about)}</p>' if _filled(about) else ""
+    chips = []
+    if _filled(report.get("tanggal")):
+        chips.append(f'<span class="dk-chip">{escape(_date(report["tanggal"]))}</span>')
+    chips += [f'<span class="dk-chip g">{escape(text)}</span>' for text in _counts(report)]
+    contents = "".join(
+        f'<li><a href="#{anchor}">{escape(title)}</a></li>'
+        for anchor, title in _contents(report, appendix)
+    )
+    return (
+        '<header class="dk-cover"><div class="dk-cl">'
+        f'<p class="dk-ck">{escape(kicker)}</p>'
+        f'<h1 class="dk-h">{escape(report["judul"])}</h1>{sub}'
+        f'<div class="dk-chips">{"".join(chips)}</div></div>'
+        '<nav class="dk-toc" aria-label="Daftar isi"><p class="t">Daftar isi</p>'
+        f"<ol>{contents}</ol></nav></header>"
+    )
+
+
+def _counts(report: dict) -> list[str]:
+    """Teks chip sampul: jumlah bagian, pembaca detail, lalu jumlah tiap jenis isi."""
+    texts = [f"{len(report['bagian'])} bagian"]
     if report.get("detail"):
-        line += f"; detail untuk {escape(_audience(report))} ada di bagian bawah"
-    return f'<p class="meta">{line}</p>' if line else ""
+        texts.append(f"detail untuk {_audience(report)}")
+    sections = (
+        report["bagian"] + (report.get("detail") or []) + (report.get("lampiran") or [])
+    )
+    kinds = [_kind(block) for section in sections for block in section["isi"]]
+    for kind, name in COVER_COUNTS:
+        if kind in kinds:
+            texts.append(f"{kinds.count(kind)} {name}")
+    return texts
+
+
+def _contents(report: dict, appendix: bool) -> list[tuple[str, str]]:
+    """Isi kartu daftar isi: id dan teks setiap judul h2 di halaman, berurutan."""
+    items = [
+        (f"bagian-{number}", f"{number}. {section['judul']}")
+        for number, section in enumerate(report["bagian"], 1)
+    ]
+    details = report.get("detail") or []
+    if details:
+        items.append(("detail", f"Detail untuk {_audience(report)}"))
+        items += [
+            (f"detail-{number}", f"Detail {number}. {section['judul']}")
+            for number, section in enumerate(details, 1)
+        ]
+    if appendix:
+        items.append(("lampiran", "Lampiran"))
+    return items
 
 
 def _answer(answer: dict) -> str:
@@ -1456,6 +1522,52 @@ DARK = (
     "--boxline:#338ced;--s1:#338ced;--s2:#e76624;--s3:#a63f7d;--base:#adadad;"
     "--bad:#eb6263;--bad-text:#eb6263;--accent-text:#6aaef5"
 )
+DECK_TEXT_FONT = (
+    '"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans",sans-serif'
+)
+DECK_TITLE_FONT = (
+    '"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif'
+)
+DECK_SHADOW = "0 1px 2px rgba(20,22,40,.06),0 6px 18px rgba(20,22,40,.05)"
+DECK_COVER = f"""
+.dk-cover{{display:flex;gap:40px;align-items:flex-start;box-sizing:border-box;min-height:360px;margin:0 0 30px;padding:44px 52px 40px;border-radius:14px;color:#fff;line-height:1.45;font-family:{DECK_TEXT_FONT};background:#12141f;background-image:radial-gradient(520px 420px at 86% 14%,rgba(98,74,210,.55),transparent 70%),radial-gradient(520px 360px at 8% 100%,rgba(40,96,190,.45),transparent 70%),radial-gradient(480px 300px at 60% 96%,rgba(16,140,110,.30),transparent 70%);box-shadow:0 2px 12px rgba(0,0,0,.14);-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.dk-cover *{{box-sizing:border-box}}.dk-cl{{flex:1 1 auto;min-width:0}}
+.dk-ck{{display:flex;gap:8px;align-items:center;margin:0;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#c9cbe0}}
+.dk-ck::before{{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:#5b78ff}}
+.dk-cover .dk-h{{margin:34px 0 0;font-family:{DECK_TITLE_FONT};font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.02em;color:#fff}}
+.dk-sub{{max-width:640px;margin:16px 0 0;font-size:14px;color:#d7d9ea}}
+.dk-chips{{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}}
+.dk-chip{{padding:6px 11px;border-radius:8px;background:#fff;color:#12131a;font-size:12px;font-weight:600}}
+.dk-chip.g{{background:rgba(255,255,255,.12);color:#e7e8f3;font-weight:500}}
+.dk-toc{{flex:0 0 330px;max-height:420px;overflow:auto;padding:14px 16px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(255,255,255,.06)}}
+.dk-toc .t{{margin:0 0 6px;font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#c9cbe0}}
+.dk-toc ol{{margin:0;padding:0;list-style:none}}.dk-toc li{{padding:5px 0;border-top:1px solid rgba(255,255,255,.10);font-size:12.5px;line-height:1.4}}.dk-toc li:first-child{{border-top:0}}
+.dk-toc a{{color:#eef0fa;font-weight:500;text-decoration:none}}.dk-toc a:hover,.dk-toc a:focus-visible{{text-decoration:underline}}
+@media (max-width:860px){{.dk-cover{{flex-direction:column;min-height:0;padding:30px 24px}}.dk-toc{{flex-basis:auto;width:100%;max-height:none;overflow:visible}}.dk-cover .dk-h{{font-size:30px}}}}
+@media (max-width:420px){{.dk-cover{{gap:22px;padding:22px 16px;border-radius:12px}}.dk-cover .dk-h{{margin-top:22px;font-size:24px}}.dk-toc{{padding:10px 12px}}}}
+"""
+DECK_LIGHT = f"""
+html{{background:#e6e8ef}}
+body{{font-family:{DECK_TEXT_FONT};color:#12131a;background:#f4f4f8;background-image:radial-gradient(900px 500px at 100% 0%,#eceaf8 0%,transparent 60%);background-attachment:fixed}}
+h2,h3{{font-family:{DECK_TITLE_FONT};letter-spacing:-.01em}}h3{{font-size:17px}}
+h2{{font-size:25px;line-height:1.25;margin-top:40px;padding:22px 0 0;border:0;border-top:1px solid #e3e5ec}}
+h2::before{{content:"";display:inline-block;width:7px;height:7px;margin-right:10px;border-radius:50%;background:#3f5bd9;vertical-align:middle;position:relative;top:-3px}}
+h2.detail{{margin-top:64px;border:0;border-top:3px solid #d5d8e3}}
+a{{color:#2f4fd0}}code{{font-family:"Cascadia Mono",Consolas,monospace}}
+.answer{{background:#fff;box-shadow:{DECK_SHADOW}}}.path a{{background:#fff}}
+.how{{background:#fff;border-left:3px solid #3f5bd9;border-radius:0 10px 10px 0}}
+figure{{background:#fff;border:0;border-radius:12px;box-shadow:{DECK_SHADOW}}}img{{border-radius:10px}}
+.wrap{{margin:10px 0;background:#fff;border-radius:12px;box-shadow:{DECK_SHADOW}}}.wrap table{{margin:0}}
+figure .wrap{{box-shadow:none;border:1px solid #e3e5ec}}
+th{{background:#fff;color:#3a3f52;font-size:12.5px;font-weight:600}}
+td,th{{border:0;border-bottom:1px solid #eef0f4}}th{{border-bottom-color:#e3e5ec}}tr:last-child td{{border-bottom:0}}td+td,th+th{{border-left:1px solid #f1f2f6}}
+"""
+DECK_CSS = (
+    f"{DECK_COVER}@media (prefers-color-scheme:light),print{{{DECK_LIGHT}}}"
+    "@media print{html,body{background:#fff}.dk-cover{break-after:page}"
+    ".dk-toc{max-height:none;overflow:visible}"
+    ".answer,.wrap,figure{box-shadow:none}.wrap,figure{border:1px solid #e3e5ec}}"
+)
 CSS = f"""
 :root{{{LIGHT}}}
 @media (prefers-color-scheme:dark){{:root{{{DARK}}}}}
@@ -1517,6 +1629,7 @@ figcaption{{margin-bottom:6px}}figcaption b{{display:block;font-size:16px}}figca
 @container conn (width > 8rem){{.cv{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:3px 0}}.ar{{grid-area:1/2;width:0;height:24px;margin:0 0 8px;border-top:0;border-left:2px solid var(--axis)}}.ar::after{{right:auto;top:auto;left:-7px;bottom:-9px;border:6px solid transparent;border-bottom:0;border-top:9px solid var(--axis)}}.al{{grid-area:1/3;margin:0 0 0 10px;text-align:left}}}}
 details{{margin-top:8px;font-size:14px}}summary{{cursor:pointer;color:var(--text-2)}}
 .viz-tip{{position:fixed;z-index:20;background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.18);pointer-events:none;max-width:340px;line-height:1.45;white-space:pre-line}}
+{DECK_CSS}
 """
 SCRIPT = """
 (() => {

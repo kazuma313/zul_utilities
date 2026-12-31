@@ -112,7 +112,8 @@ def test_the_page_puts_the_answer_first_and_the_details_after_the_sections():
     page = br.render_report(example(), SKILL)
 
     order = [
-        "<h1>Cache Redis 5 menit paling cocok untuk halaman katalog</h1>",
+        '<header class="dk-cover">',
+        '<h1 class="dk-h">Cache Redis 5 menit paling cocok untuk halaman katalog</h1>',
         '<div class="answer"><p class="big">Pakai cache Redis 5 menit',
         '<nav class="path" aria-label="Baca dengan urutan ini">',
         "<h2>1. Empat pengaturan: kecepatan dan harganya</h2>",
@@ -126,13 +127,110 @@ def test_the_page_puts_the_answer_first_and_the_details_after_the_sections():
     ]
     positions = [page.index(text) for text in order]
     assert positions == sorted(positions)
+    assert page.count("<h1") == 1
 
 
-def test_the_meta_line_names_the_date_and_both_readers():
+# ---------------------------------------------------------------------------
+# Deck cover
+# ---------------------------------------------------------------------------
+
+
+def cover_of(page: str) -> str:
+    return page[page.index('<header class="dk-cover">') : page.index("</header>")]
+
+
+def test_the_cover_names_the_readers_the_subject_the_date_and_the_contents():
+    cover = cover_of(br.render_report(example(), SKILL))
+
+    assert '<p class="dk-ck">Laporan untuk pemilik produk</p>' in cover
+    assert (
+        '<p class="dk-sub">Uji beban halaman katalog sebuah toko online '
+        "(contoh fiktif)</p>"
+    ) in cover
+    chips = re.findall(r'<span class="dk-chip( g)?">([^<]+)</span>', cover)
+    assert chips == [
+        ("", "13 Desember 2026"),
+        (" g", "3 bagian"),
+        (" g", "detail untuk tim backend"),
+        (" g", "4 tabel"),
+        (" g", "2 grafik"),
+        (" g", "1 diagram alur"),
+    ]
+
+
+def test_the_contents_link_every_section_heading_in_page_order():
     page = br.render_report(example(), SKILL)
 
-    assert "13 Desember 2026" in page
-    assert "untuk pemilik produk; detail untuk tim backend ada di bagian bawah" in page
+    links = re.findall(r'<li><a href="#([^"]+)">([^<]+)</a></li>', cover_of(page))
+    assert [anchor for anchor, _ in links] == [
+        "bagian-1",
+        "bagian-2",
+        "bagian-3",
+        "detail",
+        "detail-1",
+        "detail-2",
+        "detail-3",
+        "lampiran",
+    ]
+    assert links[4][1] == "Detail 1. Alur permintaan setelah perubahan"
+    positions = [page.index(f'id="{anchor}"') for anchor, _ in links]
+    assert positions == sorted(positions)
+    assert len(links) == page.count("<h2")
+
+
+def test_a_short_report_gets_a_short_cover():
+    report = minimal(istilah=[])
+    del report["tanggal"]
+
+    cover = cover_of(br.render_report(report, SKILL))
+
+    assert '<p class="dk-ck">Laporan</p>' in cover
+    assert "dk-sub" not in cover
+    assert re.findall(r'<span class="dk-chip[^"]*">([^<]+)</span>', cover) == [
+        "1 bagian"
+    ]
+    assert re.findall(r'href="#([^"]+)"', cover) == ["bagian-1"]
+
+
+def test_cover_text_is_escaped():
+    report = minimal(
+        judul="<i>Judul</i>",
+        tentang="<b>tentang</b>",
+        untuk="<u>pembaca</u>",
+        bagian=[{"judul": "<s>Hasil</s>", "isi": [{"paragraf": "Isi."}]}],
+    )
+
+    cover = cover_of(br.render_report(report, SKILL))
+
+    assert "<i>" not in cover and "<b>" not in cover and "<u>" not in cover
+    assert "<s>" not in cover
+    assert '<h1 class="dk-h">&lt;i&gt;Judul&lt;/i&gt;</h1>' in cover
+    assert "&lt;b&gt;tentang&lt;/b&gt;" in cover
+    assert "Laporan untuk &lt;u&gt;pembaca&lt;/u&gt;" in cover
+    assert "1. &lt;s&gt;Hasil&lt;/s&gt;</a>" in cover
+
+
+def test_the_deck_colors_apply_in_light_mode_and_print_and_the_cover_always():
+    css = br.CSS
+    light = "@media (prefers-color-scheme:light),print{"
+    assert light in css
+    deck = css[css.index(light) :]
+    assert "background:#f4f4f8" in deck and "figure{background:#fff" in deck
+    assert css.index(".dk-cover{") < css.index(light)
+    assert "@media (prefers-color-scheme:dark)" not in css[css.index(".dk-cover{") :]
+    assert "@media print{html,body{background:#fff}.dk-cover{break-after:page}" in css
+
+
+def test_a_long_contents_card_is_never_cut_on_paper_or_narrow_screens():
+    narrow = br.DECK_COVER[br.DECK_COVER.index("@media (max-width:860px)") :]
+    printed = br.DECK_CSS[br.DECK_CSS.index("@media print{html") :]
+    for css in (narrow, printed):
+        toc = css[css.index(".dk-toc{") :]
+        assert toc.index("max-height:none;overflow:visible") < toc.index("}")
+
+
+def test_table_headers_keep_their_letters_so_units_stay_readable():
+    assert "text-transform:uppercase" not in br.DECK_LIGHT
 
 
 def test_without_details_and_appendix_the_page_has_neither():
@@ -360,7 +458,8 @@ def test_a_column_that_mixes_units_gets_a_warning():
 
 
 def path_of(page: str) -> str:
-    return page[page.index('<nav class="path"') : page.index("</nav>")]
+    start = page.index('<nav class="path"')
+    return page[start : page.index("</nav>", start)]
 
 
 def test_the_reading_path_links_every_numbered_section_then_details_and_appendix():

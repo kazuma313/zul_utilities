@@ -1,6 +1,6 @@
 # Membuat laporan HTML satu file
 
-Utility `laporan_html` menyusun laporan teknis sebagai satu file `report.html`, dan `report.pdf` bila diminta. Urutan halamannya selalu sama: judul yang berisi jawaban, kotak jawaban untuk pimpinan atau pemilik produk, jalur baca bernomor, bagian bernomor, detail untuk tim teknis, lalu lampiran Istilah dan Referensi. Grafik, diagram alur, tabel, dan gambar ikut tertanam di file itu, jadi laporannya bisa dikirim tanpa folder pendamping.
+Utility `laporan_html` menyusun laporan teknis sebagai satu file `report.html`, dan `report.pdf` bila diminta. Urutan halamannya selalu sama: judul yang berisi jawaban, kotak jawaban untuk pimpinan atau pemilik produk, jalur baca bernomor, bagian bernomor, detail untuk tim teknis, lalu lampiran Istilah dan Referensi. Tampilannya bergaya deck presentasi. Halaman dibuka dengan sampul gelap berisi judul, chip, dan daftar isi, lalu isinya tampil di kartu putih di atas latar lavender muda. Grafik, diagram alur, tabel, dan gambar ikut tertanam di file itu, jadi laporannya bisa dikirim tanpa folder pendamping.
 
 Utility ini tidak memakai model AI. Code assistant atau kamu sendiri mengisi `report.json`, lalu skrip memeriksa isinya dan menyusun halamannya.
 
@@ -96,7 +96,7 @@ Setiap `isi` adalah daftar blok, dan setiap blok berisi tepat satu kunci:
 |---|---|
 | `paragraf` | Satu paragraf. `**tebal**` dan `` `kode` `` boleh dipakai. |
 | `poin` | Daftar kalimat. |
-| `catatan` | Kotak abu-abu, misalnya untuk "**Asal angka:** ...". |
+| `catatan` | Kotak catatan dengan garis di sisi kiri, misalnya untuk "**Asal angka:** ...". |
 | `tabel` | `kolom` dan `baris`. Sel boleh teks, angka, atau `null`. Tulis angka beserta satuannya sebagai teks, misalnya `"820 ms"`. Kolom yang isinya angka rata kanan. Tabel berisi angka dari sistem yang sedang berjalan diberi `live`. |
 | `grafik` | Grafik `batang` atau `garis` dengan `judul`, `keterangan` (asal angka), `satuan` (paling banyak 12 huruf), `label`, dan `seri`. |
 | `alur` | Diagram alur 2 sampai 5 komponen dengan `langkah` dan `panah`. `tanda` pada langkah boleh `gagal` atau `berubah`. |
@@ -138,6 +138,15 @@ Tabel berisi angka dari sistem yang sedang berjalan, misalnya angka production d
 Di bawah tabel, halaman menulis "Angka live, dibaca dari dashboard monitoring, instance katalog-1 pada 13 Desember 2026 pukul 09.40." Baca ulang angkanya tepat sebelum menulis laporan. Jika dashboard menampilkan beberapa instance, pilih satu saja, karena angka dari beberapa instance yang tercampur tidak menggambarkan satu pun.
 
 Di Lampiran Istilah, perumpamaan dan contoh ditulis di bawah arti setiap istilah, jadi tabelnya tetap dua kolom dan terbaca di layar sempit.
+
+Sampul di bagian atas halaman berisi:
+
+- pembaca bagian atas dari `untuk`, sebagai tulisan kecil di atas judul;
+- judul, lalu `tentang` di bawahnya;
+- chip berisi tanggal, jumlah bagian, pembaca detail, serta jumlah tabel, grafik, diagram alur, dan gambar;
+- kartu Daftar isi yang menaut ke setiap judul bagian, termasuk detail dan lampiran.
+
+Di mode terang dan di PDF, isi halaman berada di latar lavender muda. Kotak jawaban, tabel, grafik, dan alur berada di kartu putih. Di mode gelap hanya sampulnya yang bergaya deck, dan warna gelap halaman tetap seperti biasa. Di PDF, sampul mengisi halaman pertama. Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tidak berubah menjadi `MS`.
 
 Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor: satu tautan untuk setiap bagian bernomor, lalu tautan ke detail dan lampiran. Isinya diambil dari judul bagian, jadi tulis judul bagian yang pendek.
 
@@ -184,7 +193,7 @@ print(buat_laporan(isi_json, "uji-cache", pdf=True))
 | `GAGAL ... tulis 2 sampai 5 komponen` | Diagram alur terlalu besar untuk satu baris kotak. | Gambar diagramnya sendiri sebagai SVG, lalu pakai blok `gambar`. |
 | `GAGAL ... tabel.live: angka dari sistem yang sedang berjalan butuh sumber` | `sumber` kosong, atau `dibaca` tidak berformat `YYYY-MM-DD HH:MM`. | Tulis nama sumber beserta instance-nya, dan jam angka itu dibaca, misalnya `"2026-12-13 09:40"`. |
 | `PERINGATAN ... sel berisi angka tanpa satuan` | Sel tabel berisi angka saja, misalnya `820`, walaupun satuannya ada di judul kolom. | Tulis satuannya di sel, misalnya `"820 ms"`. Kolom nomor urut diberi judul `#` supaya tidak ikut diperiksa. |
-| Halaman tampil gelap | Perangkat pembaca memakai mode gelap. | Ini disengaja. PDF selalu memakai mode terang. |
+| Halaman tampil gelap, dan hanya sampulnya yang bergaya deck | Perangkat pembaca memakai mode gelap. | Ini disengaja. Latar lavender dan kartu putih hanya dipakai di mode terang. PDF selalu memakai mode terang. |
 | Label sumbu grafik garis bertumpuk beberapa baris di ponsel | Label tidak pernah disembunyikan. Label yang akan menabrak tetangganya pindah ke baris berikutnya. | Pakai label pendek. Untuk 12 bulan, nama lengkap butuh sampai 4 baris di layar sempit, sedangkan singkatan tiga huruf seperti `Jan` cukup 2 baris. |
 
 ## Halaman terkait
