@@ -103,9 +103,16 @@ Setiap blok di `isi` berisi tepat satu kunci:
 Tampilan halamannya bergaya deck presentasi, dan isinya tidak berubah karena tampilan ini:
 
 - Sampul gelap di bagian atas berisi pembaca bagian atas (`untuk`), judul, `tentang`, dan chip. Chip berisi tanggal, jumlah bagian, pembaca detail, serta jumlah tabel, grafik, diagram alur, dan gambar. Kartu Daftar isi di sampul menaut ke setiap judul bagian.
-- Di mode terang, isi halaman berada di latar lavender muda, dengan kotak jawaban, tabel, grafik, dan alur di kartu putih. Di PDF, latarnya putih, kartunya tanpa bayangan, dan sampul mengisi halaman pertama.
+- Di mode terang, isi halaman berada di latar lavender muda, dengan kotak jawaban, tabel, grafik, dan alur di kartu putih.
 - Di mode gelap hanya sampulnya yang bergaya deck.
 - Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tetap terbaca benar.
+
+PDF memakai kertas A4 berlatar putih, warna mode terang, dan kartu tanpa bayangan:
+
+- Sampul mengisi halaman pertama. Setiap halaman sesudahnya memuat judul laporan dan nomor halaman di tepi bawah.
+- Judul bagian menjadi bookmark PDF.
+- Tabel yang tidak muat di satu halaman menyambung ke halaman berikutnya, dan judul kolomnya berulang.
+- `Lihat tabel` di bawah grafik dan `Lihat sebagai teks` di bawah alur tidak ikut dicetak. Jika pembaca PDF butuh semua angka sebuah grafik, tambahkan blok `tabel`.
 
 Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor yang diambil dari judul setiap bagian, lalu tautan ke detail dan lampiran. Karena itu, tulis judul bagian yang pendek.
 

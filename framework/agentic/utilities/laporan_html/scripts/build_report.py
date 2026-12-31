@@ -25,6 +25,10 @@ hurufnya tetap terbaca dari layar 240 px sampai desktop. Gambar ditanam sebagai
 data URI, jadi hasilnya satu file yang bisa dikirim. Warnanya mengikuti mode
 terang atau gelap perangkat pembaca; PDF selalu memakai mode terang.
 
+PDF memakai kertas A4. Sampul mengisi halaman pertama, dan setiap halaman
+sesudahnya diberi judul laporan dan nomor halaman. Tabel yang tidak muat
+menyambung ke halaman berikutnya dengan judul kolom yang berulang.
+
 Hanya library standar Python. Kode keluar: 0 berhasil, 1 isi perlu diperbaiki
 atau PDF gagal dibuat, 2 report.json tidak bisa dibaca.
 """
@@ -106,6 +110,8 @@ NUMERIC_TEXT = re.compile(
 BARE_NUMBER = re.compile(r"[≈~<>±+−-]?\s*\d[\d.,]*(\s*(→|->|/|-)\s*[≈~]?\s*\d[\d.,]*)?")
 BOLD = re.compile(r"\*\*(.+?)\*\*")
 CODE = re.compile(r"`([^`]+)`")
+LONG_WORD = re.compile(r"[^\s<>]{31,}")
+SLASHES = re.compile(r"[/\\]+(?=[^/\\])")
 BROWSER_NAMES = ("msedge", "chrome", "google-chrome", "chromium", "chromium-browser")
 BROWSER_PATHS = (
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -587,7 +593,8 @@ def render_report(report: dict, folder: Path) -> str:
     parts = [
         '<!doctype html><html lang="id"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
-        f"<title>{escape(report['judul'])}</title><style>{CSS}</style></head><body>",
+        f"<title>{escape(report['judul'])}</title>",
+        f"<style>{CSS}{_page_title(report['judul'])}</style></head><body>",
         _cover(report, bool(appendix)),
         _answer(report["jawaban"]),
         _path(report, bool(appendix)),
@@ -619,6 +626,16 @@ def render_report(report: dict, folder: Path) -> str:
     )
     parts.append(f"<script>{SCRIPT}</script></body></html>")
     return "\n".join(part for part in parts if part)
+
+
+def _page_title(title: str) -> str:
+    """CSS yang menulis judul laporan di kiri bawah setiap halaman PDF.
+
+    Selain huruf, angka, dan spasi, setiap karakter ditulis sebagai kode
+    heksadesimal. Judul berisi tanda kutip atau `</style>` tetap menjadi teks.
+    """
+    text = "".join(c if c.isalnum() or c == " " else f"\\{ord(c):x} " for c in title)
+    return f'@page{{@bottom-left{{content:"{text}"}}}}'
 
 
 def _inline(text: str) -> str:
@@ -758,7 +775,7 @@ def _appendix(report: dict, folder: Path) -> str:
     items = []
     if report.get("istilah"):
         rows = "".join(_term(item) for item in report["istilah"])
-        table = f'<div class="wrap"><table><tr><th>Istilah</th><th>Arti</th></tr>{rows}</table></div>'
+        table = _wrap_table("<th>Istilah</th><th>Arti</th>", rows)
         items.append((next(letters), "Istilah", table))
     for section in report.get("lampiran") or []:
         items.append((next(letters), section["judul"], _blocks(section["isi"], folder)))
@@ -845,6 +862,20 @@ def _numeric(value) -> bool:
     )
 
 
+def _wrap_table(head: str, rows: str) -> str:
+    """Tabel di dalam kartunya, dengan judul kolom yang berulang di setiap halaman PDF.
+
+    Browser tidak memotong path atau URL di garis miringnya. Yang panjang diberi
+    <wbr> yang hanya berlaku di cetakan, supaya tabelnya muat di kertas. Di
+    layar, tabel yang terlalu lebar tetap digeser di dalam kartunya.
+    """
+    rows = LONG_WORD.sub(lambda word: SLASHES.sub(r"\g<0><wbr>", word.group()), rows)
+    return (
+        f'<div class="wrap"><table><thead><tr>{head}</tr></thead>'
+        f"<tbody>{rows}</tbody></table></div>"
+    )
+
+
 def _table(table: dict) -> str:
     columns = table["kolom"]
     numeric = [
@@ -876,7 +907,7 @@ def _table(table: dict) -> str:
         if live
         else ""
     )
-    return f'<div class="wrap"><table><tr>{head}</tr>{rows}</table></div>{note}'
+    return f"{_wrap_table(head, rows)}{note}"
 
 
 # ---------------------------------------------------------------------------
@@ -1068,8 +1099,7 @@ def _chart(chart: dict) -> str:
         for i, label in enumerate(chart["label"])
     )
     table = (
-        f'<details><summary>Lihat tabel</summary><div class="wrap"><table>'
-        f"<tr>{head}</tr>{rows}</table></div></details>"
+        f"<details><summary>Lihat tabel</summary>{_wrap_table(head, rows)}</details>"
     )
     return f"<figure><figcaption>{caption}</figcaption>{legend}{body}{table}</figure>"
 
@@ -1392,6 +1422,7 @@ def print_pdf(page: Path, target: Path) -> Path:
         "--disable-gpu",
         f"--user-data-dir={profile}",
         "--no-pdf-header-footer",
+        "--generate-pdf-document-outline",
         f"--print-to-pdf={target.resolve()}",
         page.resolve().as_uri(),
     ]
@@ -1566,12 +1597,51 @@ DECK_CSS = (
     f"{DECK_COVER}@media (prefers-color-scheme:light),print{{{DECK_LIGHT}}}"
     "@media print{html,body{background:#fff}.dk-cover{break-after:page}"
     ".dk-toc{max-height:none;overflow:visible}"
-    ".answer,.wrap,figure{box-shadow:none}.wrap,figure{border:1px solid #e3e5ec}}"
+    ".answer,.wrap,figure{box-shadow:none}figure{border:1px solid #e3e5ec}}"
 )
+
+# ---------------------------------------------------------------------------
+# Cetak
+# ---------------------------------------------------------------------------
+#
+# CSS ini ada di akhir CSS halaman, jadi ia menang atas aturan layar
+# yang sama kuat. Ukuran di dalam body ditulis sebelum diperkecil
+# oleh zoom. Tinggi isi kertas A4, yaitu 266 mm, menjadi 300 mm.
+# Sampul setinggi 298 mm mengisi satu halaman, dan gambar 220
+# mm masih menyisakan tempat untuk judul dan keterangannya.
+#
+# Tabel boleh menyambung ke halaman berikutnya. Tabel yang selalu pindah
+# utuh meninggalkan halaman yang setengah kosong. Garis tepinya ada di
+# sel, bukan di kartunya, supaya setiap potongannya tetap tertutup.
+#
+# Browser menggambar garis di sel bersudut bulat lebih tipis, jadi
+# semua sel tepi diberi sudut .1px supaya garisnya sama tebal.
+#
+# Garis bantu grafik setebal 1px hilang di beberapa pembesaran PDF,
+# jadi di cetakan tebalnya 1.5px. Bagian <details> tidak ikut
+# dicetak, karena pembaca tidak bisa membukanya di kertas.
+
+PRINT_CSS = f"""
+@page{{size:A4;margin:14mm 13mm 17mm;font:8.5pt {DECK_TEXT_FONT};color:#5b6070;@bottom-right{{content:"Halaman " counter(page) " dari " counter(pages);padding-left:8mm;white-space:nowrap}}}}
+@page:first{{@bottom-left{{content:none}}@bottom-right{{content:none}}}}
+@media print{{
+body{{max-width:none;margin:0;padding:0;zoom:.885}}
+.dk-cover{{flex-direction:column;min-height:298mm;margin:0;padding:44px 40px;box-shadow:none}}.dk-cover .dk-h{{font-size:40px}}.dk-sub{{font-size:16px}}
+.dk-toc{{flex:none;width:100%;margin-top:auto;padding:20px 24px}}.dk-toc ol{{columns:2;column-gap:34px}}.dk-toc li,.dk-toc li:first-child{{border-top:1px solid rgba(255,255,255,.1);break-inside:avoid}}
+.answer{{margin:0 0 14px}}h2{{margin-top:26px;padding-top:18px}}.track{{--line:1.5px}}
+h2,h3,p:has(+.wrap),p:has(+figure),p:has(+ul){{break-after:avoid}}.answer,.how,figure,p,li,tr{{break-inside:avoid}}
+.sumber,tbody tr:first-child,tbody tr:last-child{{break-before:avoid}}
+.wrap{{margin:10px 0 12px;border-radius:0;background:none}}wbr{{display:inline}}table{{border-collapse:separate;border-spacing:0}}
+th{{border-top:1px solid #e3e5ec}}tr:last-child td{{border-bottom:1px solid #e3e5ec}}tr>:first-child{{border-left:1px solid #e3e5ec}}tr>:last-child{{border-right:1px solid #e3e5ec}}
+th,tr:last-child td{{border-radius:.1px}}th:first-child{{border-top-left-radius:12px}}th:last-child{{border-top-right-radius:12px}}tr:last-child td:first-child{{border-bottom-left-radius:12px}}tr:last-child td:last-child{{border-bottom-right-radius:12px}}
+figure{{margin:12px 0;padding:10px 12px}}figure img{{display:block;max-height:220mm;margin:0 auto}}img+figcaption{{margin:6px 0 0}}
+details,.viz-tip{{display:none}}
+}}
+"""
 CSS = f"""
 :root{{{LIGHT}}}
 @media (prefers-color-scheme:dark){{:root{{{DARK}}}}}
-@media print{{:root{{{LIGHT}}}body{{max-width:none;margin:0}}figure,table,.answer,.how{{break-inside:avoid}}h2,h3{{break-after:avoid}}.viz-tip{{display:none}}}}
+@media print{{:root{{{LIGHT}}}}}
 body{{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:1080px;margin:24px auto;padding:0 18px;color:var(--text-1);background:var(--surface);line-height:1.6;overflow-wrap:break-word}}
 h1{{font-size:26px;line-height:1.3;margin-bottom:4px}}h2{{margin-top:44px;border-bottom:1px solid var(--border);padding-bottom:4px}}
 h2.detail{{margin-top:64px;border-bottom:3px solid var(--border)}}h3{{margin-top:26px}}
@@ -1582,7 +1652,7 @@ h2.detail{{margin-top:64px;border-bottom:3px solid var(--border)}}h3{{margin-top
 .path a{{display:inline-flex;align-items:baseline;gap:6px;max-width:100%;padding:3px 10px;border:1px solid var(--border);border-radius:14px;color:var(--text-1);text-decoration:none}}
 .path a:hover,.path a:focus-visible{{border-color:var(--boxline)}}.path b{{color:var(--accent-text);font-variant-numeric:tabular-nums}}
 .how{{background:var(--how);border-left:4px solid var(--axis);padding:8px 14px;margin:12px 0;font-size:14px}}
-.wrap{{overflow-x:auto}}table{{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}}
+.wrap{{overflow-x:auto}}wbr{{display:none}}table{{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}}
 td,th{{border:1px solid var(--border);padding:5px 10px;text-align:left;vertical-align:top}}th{{background:var(--th)}}
 td.n,th.n{{text-align:right;font-variant-numeric:tabular-nums}}img{{max-width:100%}}code{{font-size:13px}}
 .gl{{display:block;margin-top:4px;font-size:13px;color:var(--text-2)}}.gl b{{color:var(--text-1)}}
@@ -1602,7 +1672,7 @@ figcaption{{margin-bottom:6px}}figcaption b{{display:block;font-size:16px}}figca
 .unit{{font-size:11px;line-height:1.35;color:var(--text-2)}}
 .bars{{display:grid;grid-template-columns:fit-content(40%) var(--lroom) minmax(0,1fr) var(--rroom);margin-top:6px;font-size:12px}}
 .bars .lab{{grid-column:1;align-self:center;padding:2px 8px 2px 0;text-align:right;font-size:12.5px;line-height:1.35}}
-.track{{grid-column:3;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 0;background:linear-gradient(to right,transparent calc(var(--z)*(100% - 1px)),var(--axis) 0 calc(var(--z)*(100% - 1px) + 1px),transparent 0),repeating-linear-gradient(to right,var(--grid) 0 1px,transparent 1px calc((100% - 1px)/var(--n)))}}
+.track{{--line:1px;grid-column:3;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 0;background:linear-gradient(to right,transparent calc(var(--z)*(100% - var(--line))),var(--axis) 0 calc(var(--z)*(100% - var(--line)) + var(--line)),transparent 0),repeating-linear-gradient(to right,var(--grid) 0 var(--line),transparent var(--line) calc((100% - var(--line))/var(--n)))}}
 .track .hit{{position:relative;display:block;height:var(--bh)}}
 .bar{{position:absolute;top:0;bottom:0;left:var(--a);width:calc(var(--b) - var(--a));border-radius:0 4px 4px 0;background:var(--c)}}.neg .bar{{border-radius:4px 0 0 4px}}
 .val{{position:absolute;top:50%;left:calc(var(--b) + 6px);transform:translateY(-50%);font-weight:600;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}}.neg .val{{left:auto;right:calc(100% - var(--a) + 6px)}}
@@ -1629,7 +1699,7 @@ figcaption{{margin-bottom:6px}}figcaption b{{display:block;font-size:16px}}figca
 @container conn (width > 8rem){{.cv{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:3px 0}}.ar{{grid-area:1/2;width:0;height:24px;margin:0 0 8px;border-top:0;border-left:2px solid var(--axis)}}.ar::after{{right:auto;top:auto;left:-7px;bottom:-9px;border:6px solid transparent;border-bottom:0;border-top:9px solid var(--axis)}}.al{{grid-area:1/3;margin:0 0 0 10px;text-align:left}}}}
 details{{margin-top:8px;font-size:14px}}summary{{cursor:pointer;color:var(--text-2)}}
 .viz-tip{{position:fixed;z-index:20;background:var(--surface);color:var(--text-1);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.18);pointer-events:none;max-width:340px;line-height:1.45;white-space:pre-line}}
-{DECK_CSS}
+{DECK_CSS}{PRINT_CSS}
 """
 SCRIPT = """
 (() => {

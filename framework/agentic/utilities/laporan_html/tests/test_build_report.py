@@ -860,6 +860,7 @@ def test_the_pdf_is_printed_headless_with_its_own_profile(tmp_path, monkeypatch)
     assert br.print_pdf(page, tmp_path / "report.pdf") == tmp_path / "report.pdf"
     assert calls[0][0] == "browser.exe"
     assert "--headless=new" in calls[0]
+    assert "--generate-pdf-document-outline" in calls[0]
     assert "--no-sandbox" not in calls[0]
     assert any(a.startswith("--user-data-dir=") for a in calls[0])
     assert calls[0][-1] == page.resolve().as_uri()
@@ -948,6 +949,83 @@ def test_charts_print_their_colors_and_long_words_never_widen_the_page():
     assert "overflow-wrap:break-word" in css and "anywhere" not in css
     for width in ("40rem", "30rem", "20rem"):
         assert f"@container fig (width < {width})" in css
+
+
+# ---------------------------------------------------------------------------
+# Paper
+# ---------------------------------------------------------------------------
+
+
+def test_the_pdf_is_a4_with_page_numbers_everywhere_but_the_cover():
+    printed = br.PRINT_CSS
+
+    assert br.CSS.rstrip().endswith(printed.rstrip())
+    assert "@page{size:A4;" in printed
+    assert 'content:"Halaman " counter(page) " dari " counter(pages);' in printed
+    first = "@page:first{@bottom-left{content:none}@bottom-right{content:none}}"
+    assert first in printed
+
+
+@pytest.mark.parametrize(
+    ("title", "content"),
+    [
+        ("Cache 5 menit paling cocok", "Cache 5 menit paling cocok"),
+        ('Pakai "B"', r"Pakai \22 B\22 "),
+        (r"Pindah ke D:\data", r"Pindah ke D\3a \5c data"),
+        ("a</style><b>", r"a\3c \2f style\3e \3c b\3e "),
+    ],
+)
+def test_the_title_is_plain_text_at_the_foot_of_every_page(title, content):
+    page = br.render_report(minimal(judul=title), SKILL)
+
+    assert f'@page{{@bottom-left{{content:"{content}"}}}}</style>' in page
+    assert page.count("</style>") == 1
+
+
+def test_every_table_repeats_its_headers_on_the_next_page():
+    table = {"kolom": ["Nama", "p95"], "baris": [["A", "820 ms"]]}
+    section = {"judul": "Hasil", "isi": [{"tabel": table}, chart()]}
+    page = br.render_report(minimal(bagian=[section]), SKILL)
+
+    heads = re.findall(r"<table><thead><tr>(.*?)</tr></thead><tbody><tr>", page)
+    assert heads == [
+        '<th>Nama</th><th class="n">p95</th>',
+        '<th>Label</th><th class="n">p95</th>',
+        "<th>Istilah</th><th>Arti</th>",
+    ]
+    assert page.count("<table") == page.count("</tbody></table>") == 3
+
+
+def test_a_table_may_continue_on_the_next_page_but_its_rows_stay_whole():
+    rules = re.findall(r"([^{}]+)\{[^{}]*break-inside:avoid", br.CSS)
+    whole = [name for rule in rules for name in rule.strip().split(",")]
+
+    assert {"tr", "figure", "p", "li", ".answer"} <= set(whole)
+    assert "table" not in whole and ".wrap" not in whole
+
+
+def test_a_long_path_in_a_table_breaks_after_its_slashes_on_paper_only():
+    path = r"C:\Users\NAMA\AppData\Local\aplikasi.json"
+    url = "https://contoh.id/panduan/membuat-laporan"
+    table = {"kolom": ["Berkas", "Isi"], "baris": [[f"`{path}`", url], ["a/b", "ya"]]}
+    source = {"teks": "Panduan", "lokasi": url}
+    page = br.render_report(with_block({"tabel": table}, referensi=[source]), SKILL)
+
+    assert "<code>" + path.replace("\\", "\\<wbr>") + "</code>" in page
+    assert "<td>https://<wbr>contoh.id/<wbr>panduan/<wbr>membuat-laporan</td>" in page
+    assert "<td>a/b</td>" in page and f'<a href="{url}">{url}</a>' in page
+    assert "wbr{display:none}" in br.CSS[: -len(br.PRINT_CSS)]
+    assert "wbr{display:inline}" in br.PRINT_CSS
+
+
+def test_a_tall_image_fits_on_one_page():
+    assert "figure img{display:block;max-height:220mm" in br.PRINT_CSS
+
+
+def test_paper_leaves_out_only_what_a_reader_would_have_to_open():
+    hidden = re.findall(r"^(.+)\{display:none\}", br.PRINT_CSS, re.MULTILINE)
+
+    assert hidden == ["details,.viz-tip"]
 
 
 # ---------------------------------------------------------------------------

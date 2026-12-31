@@ -146,11 +146,22 @@ Sampul di bagian atas halaman berisi:
 - chip berisi tanggal, jumlah bagian, pembaca detail, serta jumlah tabel, grafik, diagram alur, dan gambar;
 - kartu Daftar isi yang menaut ke setiap judul bagian, termasuk detail dan lampiran.
 
-Di mode terang, isi halaman berada di latar lavender muda. Kotak jawaban, tabel, grafik, dan alur berada di kartu putih. Di mode gelap hanya sampulnya yang bergaya deck, dan warna gelap halaman tetap seperti biasa. Di PDF, latarnya putih, kartunya tanpa bayangan, dan sampul mengisi halaman pertama. Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tidak berubah menjadi `MS`.
+Di mode terang, isi halaman berada di latar lavender muda. Kotak jawaban, tabel, grafik, dan alur berada di kartu putih. Di mode gelap hanya sampulnya yang bergaya deck, dan warna gelap halaman tetap seperti biasa. Judul kolom tabel ditulis dengan huruf aslinya, supaya satuan seperti `ms` tidak berubah menjadi `MS`.
 
 Di bawah kotak jawaban, halaman menampilkan jalur baca bernomor: satu tautan untuk setiap bagian bernomor, lalu tautan ke detail dan lampiran. Isinya diambil dari judul bagian, jadi tulis judul bagian yang pendek.
 
 Grafik dan alur menyesuaikan lebar layar, dari ponsel 240 px sampai desktop, dan tidak ada label yang disembunyikan. Di layar sempit, nama batang pindah ke atas batangnya, angka nilai yang panjang turun ke bawah batangnya, dan nama seri di ujung garis pindah ke bawah grafik. Label sumbu yang akan bertabrakan pindah ke baris berikutnya, atau ditulis tegak jika butuh tiga baris atau lebih. Alur berubah dari baris kotak menjadi kolom dengan panah ke bawah jika barisnya tidak muat.
+
+PDF memakai kertas A4 berlatar putih, warna mode terang, dan kartu tanpa bayangan:
+
+- Sampul mengisi halaman pertama.
+- Setiap halaman sesudahnya memuat judul laporan di kiri bawah dan nomor halaman di kanan bawah.
+- Judul bagian menjadi bookmark, jadi pembaca bisa berpindah bagian dari panel samping di aplikasi pembaca PDF.
+- Tabel yang tidak muat di satu halaman menyambung ke halaman berikutnya, dan judul kolomnya berulang.
+- Path dan URL yang panjang di dalam tabel dipotong setelah garis miringnya, supaya tabelnya muat di kertas.
+- Gambar yang tinggi diperkecil sampai muat di satu halaman bersama keterangannya.
+
+**Lihat tabel** di bawah grafik dan **Lihat sebagai teks** di bawah alur tidak ikut dicetak, karena pembaca tidak bisa membukanya di kertas. Jika pembaca PDF butuh semua angka sebuah grafik, tambahkan blok `tabel`.
 
 ## Pesan pemeriksaan
 
@@ -186,7 +197,9 @@ print(buat_laporan(isi_json, "uji-cache", pdf=True))
 
 | Masalah | Penyebab | Solusi |
 |---|---|---|
-| `GAGAL Edge atau Chrome tidak ditemukan` | Browser tidak terpasang di lokasi yang biasa. | Setel `CHROME_PATH` ke file browser-nya, atau buka `report.html` lalu cetak ke PDF dari browser. |
+| `GAGAL Edge atau Chrome tidak ditemukan` | Browser tidak terpasang di lokasi yang biasa. | Setel `CHROME_PATH` ke file browser-nya, atau buka `report.html` lalu cetak ke PDF dari browser dengan opsi **Header dan footer** dimatikan. |
+| PDF tidak berisi judul laporan dan nomor halaman di tepi bawah | Versi Edge atau Chrome di bawah 131 belum bisa menulis di tepi kertas. | Perbarui browser-nya, lalu buat ulang PDF-nya. |
+| Tabel terpotong di sisi kanan PDF | Kolomnya terlalu banyak, atau beberapa kolom berisi kata yang sangat panjang tanpa spasi dan garis miring. | Pakai paling banyak 4 kolom per tabel, dan pecah tabel yang berisi beberapa kata panjang. |
 | `GAGAL ... gambar.file: ... tidak ditemukan` | Path gambar dibaca relatif terhadap `report.json`. | Tulis path dari folder `report.json`, misalnya `gambar/layar.png`. |
 | `GAGAL ... gambar.file: tulis path di dalam folder report.json` | Path gambar absolut, atau keluar dari folder laporan lewat `..`. Isi `report.json` bisa ditulis oleh model, jadi file di luar folder laporan tidak pernah dibaca. | Salin gambarnya ke folder laporan, misalnya ke `gambar/`, lalu tulis path relatifnya. |
 | `GAGAL ... paling banyak 3 seri berwarna` | Grafik berisi terlalu banyak seri. | Pecah menjadi dua grafik, atau gabungkan seri kecil menjadi "Lainnya". |

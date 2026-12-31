@@ -20,6 +20,7 @@ pip install "zul @ git+https://github.com/kazuma313/zul_utilities.git@v0.2.0"
 
 - Utility `laporan_html` 1.3.0 menyusun laporan dengan tampilan deck presentasi. Halaman dibuka dengan sampul gelap berisi judul, chip, dan daftar isi. Di mode terang, isinya berada di kartu putih di atas latar lavender muda, dan di PDF latarnya putih. Isi dan urutan laporan tidak berubah. Lihat [Membuat laporan HTML satu file](../panduan/membuat-laporan-html.md).
 - Utility `dokumen_induk` 1.3.0 memakai tampilan deck yang sama. Setiap halaman, termasuk `index.html`, `glossary.html`, dan halaman gambar, dibuka dengan sampul gelap berisi judul, chip, dan kartu Contents. Isi dan urutan halaman tidak berubah. Lihat [Membuat dokumen induk sistem](../panduan/membuat-dokumen-induk.md).
+- Utility `laporan_html` 1.4.0 mencetak PDF di kertas A4. Setiap halaman sesudah sampul memuat judul laporan dan nomor halaman, dan judul bagian menjadi bookmark. Tabel panjang menyambung ke halaman berikutnya dengan judul kolom yang berulang, jadi halaman yang setengah kosong berkurang. `Lihat tabel` dan `Lihat sebagai teks` tidak lagi ikut dicetak. Tampilan `report.html` di layar tidak berubah.
 
 ### Diperbaiki
 
